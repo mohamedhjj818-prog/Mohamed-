@@ -1,0 +1,165 @@
+{
+  "entities": {
+    "Session": {
+      "title": "Visitor Session",
+      "description": "Privacy-safe anonymous usage session measuring unique visitors, device type, active time spent, and learning-difficulties mode usage.",
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique identifier matching the document ID."
+        },
+        "visitorId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Anonymous device/browser ID stored in localStorage."
+        },
+        "deviceType": {
+          "type": "string",
+          "enum": ["mobile", "tablet", "desktop"],
+          "description": "Detected viewport class."
+        },
+        "screenWidth": {
+          "type": "number",
+          "description": "Viewport width in CSS pixels (100-10000)."
+        },
+        "screenHeight": {
+          "type": "number",
+          "description": "Viewport height in CSS pixels (100-10000)."
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["interactive", "creator", "locked"],
+          "description": "App mode opened by the visitor."
+        },
+        "durationSec": {
+          "type": "number",
+          "description": "Cumulative active seconds spent during this session (0-86400)."
+        },
+        "viewsVisited": {
+          "type": "number",
+          "description": "Count of main sections/views opened in this session (1-500)."
+        },
+        "calmModeUsed": {
+          "type": "boolean",
+          "description": "Whether learning-difficulties calm mode was enabled during the session."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set at session creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated on session heartbeat."
+        }
+      },
+      "required": [
+        "sessionId",
+        "visitorId",
+        "deviceType",
+        "screenWidth",
+        "screenHeight",
+        "mode",
+        "durationSec",
+        "viewsVisited",
+        "calmModeUsed",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Feedback": {
+      "title": "Visitor Satisfaction Feedback",
+      "description": "Optional parent/teacher/student satisfaction rating and short comment.",
+      "type": "object",
+      "properties": {
+        "feedbackId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique identifier matching the document ID."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Session identifier associated with the rating."
+        },
+        "visitorId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Anonymous device/browser identifier."
+        },
+        "rating": {
+          "type": "number",
+          "description": "Star rating from 1 to 5."
+        },
+        "sentiment": {
+          "type": "string",
+          "enum": ["happy", "neutral", "sad"],
+          "description": "Quick satisfaction mood."
+        },
+        "deviceType": {
+          "type": "string",
+          "enum": ["mobile", "tablet", "desktop"],
+          "description": "Device used when submitting feedback."
+        },
+        "comment": {
+          "type": "string",
+          "maxLength": 400,
+          "description": "Optional short note from parent/teacher."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when feedback was submitted."
+        }
+      },
+      "required": [
+        "feedbackId",
+        "sessionId",
+        "visitorId",
+        "rating",
+        "sentiment",
+        "deviceType",
+        "createdAt"
+      ]
+    },
+    "Admin": {
+      "title": "Administrator Marker",
+      "description": "Trusted server-managed admin marker document for dashboard RBAC.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Admin enabled flag."
+        }
+      },
+      "required": ["enabled"]
+    }
+  },
+  "firestore": {
+    "/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/Session" },
+      "description": "Anonymous visitor usage sessions (public create/monotonic update; admin-only read/delete)."
+    },
+    "/feedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/Feedback" },
+      "description": "Visitor satisfaction ratings (public create; immutable; admin-only read/delete)."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/Admin" },
+      "description": "Read-only admin allowlist documents managed out-of-band."
+    }
+  }
+}

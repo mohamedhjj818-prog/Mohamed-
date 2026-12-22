@@ -1,0 +1,125 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable zero-trust primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 4 && id.size() <= 80 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && (
+          request.auth.token.email == 'mohamedhjj818@gmail.com'
+          || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        );
+    }
+
+    // Validation Blueprint: Session
+    function isValidSession(data) {
+      return data.keys().hasAll([
+          'sessionId', 'visitorId', 'deviceType', 'screenWidth', 'screenHeight',
+          'mode', 'durationSec', 'viewsVisited', 'calmModeUsed', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'sessionId', 'visitorId', 'deviceType', 'screenWidth', 'screenHeight',
+          'mode', 'durationSec', 'viewsVisited', 'calmModeUsed', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.sessionId)
+        && isValidId(data.visitorId)
+        && data.deviceType in ['mobile', 'tablet', 'desktop']
+        && data.screenWidth is number && data.screenWidth >= 100 && data.screenWidth <= 10000
+        && data.screenHeight is number && data.screenHeight >= 100 && data.screenHeight <= 10000
+        && data.mode in ['interactive', 'creator', 'locked']
+        && data.durationSec is number && data.durationSec >= 0 && data.durationSec <= 86400
+        && data.viewsVisited is number && data.viewsVisited >= 1 && data.viewsVisited <= 500
+        && data.calmModeUsed is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: Feedback
+    function isValidFeedback(data) {
+      return data.keys().hasAll([
+          'feedbackId', 'sessionId', 'visitorId', 'rating', 'sentiment', 'deviceType', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'feedbackId', 'sessionId', 'visitorId', 'rating', 'sentiment', 'deviceType', 'comment', 'createdAt'
+        ])
+        && isValidId(data.feedbackId)
+        && isValidId(data.sessionId)
+        && isValidId(data.visitorId)
+        && data.rating is int && data.rating >= 1 && data.rating <= 5
+        && data.sentiment in ['happy', 'neutral', 'sad']
+        && data.deviceType in ['mobile', 'tablet', 'desktop']
+        && (!('comment' in data) || (data.comment is string && data.comment.size() <= 400))
+        && data.createdAt is timestamp;
+    }
+
+    // Anonymous visitor sessions (strictly validated writes; admin-only reads & deletes)
+    match /sessions/{sessionId} {
+      allow get: if isValidId(sessionId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(sessionId)
+        && isValidSession(incoming())
+        && incoming().sessionId == sessionId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(sessionId)
+        && isValidSession(incoming())
+        && incoming().sessionId == existing().sessionId
+        && incoming().visitorId == existing().visitorId
+        && incoming().deviceType == existing().deviceType
+        && incoming().mode == existing().mode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().durationSec >= existing().durationSec
+        && incoming().viewsVisited >= existing().viewsVisited
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'durationSec', 'viewsVisited', 'calmModeUsed', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(sessionId) && isAdmin();
+    }
+
+    // Satisfaction feedback (immutable public create; admin-only reads & deletes)
+    match /feedback/{feedbackId} {
+      allow get: if isValidId(feedbackId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(feedbackId)
+        && isValidFeedback(incoming())
+        && incoming().feedbackId == feedbackId
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if isValidId(feedbackId) && isAdmin();
+    }
+
+    // Admin marker docs (server-managed only)
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && request.auth.uid == uid;
+      allow list, create, update, delete: if false;
+    }
+  }
+}

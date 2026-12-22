@@ -1,0 +1,209 @@
+@import "tailwindcss";
+
+@theme {
+  --font-arabic: "Cairo", system-ui, sans-serif;
+  --font-display: "Fredoka", "Nunito", system-ui, sans-serif;
+  --font-kid: "Nunito", "Fredoka", system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-arabic);
+    overflow-x: hidden;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    overflow-x: hidden;
+    overscroll-behavior-y: none;
+    touch-action: manipulation;
+  }
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+.font-en-display {
+  font-family: var(--font-display);
+}
+
+.font-en-kid {
+  font-family: var(--font-kid);
+}
+
+/* Soft playful storybook animations (screen only — frozen on print) */
+@keyframes float-gentle {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-6px) rotate(1.5deg);
+  }
+}
+
+@keyframes wiggle-soft {
+  0%, 100% {
+    transform: rotate(-2deg);
+  }
+  50% {
+    transform: rotate(2deg);
+  }
+}
+
+@keyframes pop-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.96) translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes swim-bubble {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes draw-stroke {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.animate-draw-stroke {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: draw-stroke 0.85s ease-out forwards;
+}
+
+.animate-float-gentle {
+  animation: float-gentle 3.8s ease-in-out infinite;
+}
+
+.animate-wiggle-soft {
+  animation: wiggle-soft 3.2s ease-in-out infinite;
+}
+
+.animate-pop-in {
+  animation: pop-in 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-swim-bubble {
+  animation: swim-bubble 2.9s ease-in-out infinite;
+}
+
+/* 3D playful letter extrusion shadow (screen & print crisp vector feel) */
+.letter-3d {
+  text-shadow:
+    0 2px 0 rgba(15, 23, 42, 0.14),
+    0 4px 0 rgba(15, 23, 42, 0.08),
+    0 8px 18px rgba(15, 23, 42, 0.14);
+}
+
+.dotted-trace-stroke {
+  fill: none;
+  stroke: #94a3b8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Exact A4 sheet proportions (210mm x 297mm = 794px x 1123px at 96dpi) */
+.a4-sheet {
+  width: 210mm;
+  height: 297mm;
+  min-width: 210mm;
+  min-height: 297mm;
+  background: #ffffff;
+  position: relative;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+/* Primary-school 4-line handwriting rule grid */
+.writing-rules {
+  background-image:
+    linear-gradient(to bottom, #60a5fa 0, #60a5fa 1.5px, transparent 1.5px),
+    linear-gradient(to bottom, transparent calc(33.33% - 1px), #f87171 calc(33.33% - 1px), #f87171 calc(33.33% + 0.5px), transparent calc(33.33% + 0.5px)),
+    linear-gradient(to bottom, transparent calc(66.66% - 1px), #34d399 calc(66.66% - 1px), #34d399 calc(66.66% + 0.5px), transparent calc(66.66% + 0.5px)),
+    linear-gradient(to bottom, transparent calc(100% - 1.5px), #94a3b8 calc(100% - 1.5px), #94a3b8 100%);
+}
+
+/* Reduced motion compliance */
+@media (prefers-reduced-motion: reduce) {
+  .animate-float-gentle,
+  .animate-wiggle-soft,
+  .animate-pop-in,
+  .animate-swim-bubble {
+    animation: none !important;
+  }
+}
+
+/* Print / Save as PDF engine — crisp exact A4 pages with zero browser clutter */
+@page {
+  size: A4 portrait;
+  margin: 0;
+}
+
+@media print {
+  html,
+  body {
+    width: 210mm;
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only-container {
+    display: block !important;
+    position: static !important;
+    width: 210mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+
+  .print-page-break {
+    page-break-after: always;
+    break-after: page;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    margin: 0 !important;
+    border: none !important;
+  }
+
+  .print-page-break:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+
+  .animate-float-gentle,
+  .animate-wiggle-soft,
+  .animate-pop-in,
+  .animate-swim-bubble {
+    animation: none !important;
+    transform: none !important;
+  }
+}

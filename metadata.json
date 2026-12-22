@@ -1,0 +1,6 @@
+{
+  "name": "كتاب تأسيس الحروف الإنجليزية — My First ABC Book",
+  "description": "كتاب تأسيسي تفاعلي وقابل للطباعة PDF لتعليم الحروف الإنجليزية الكبيرة والصغيرة برسومات 3D وتتبع الحروف وأنشطة القطار والطائرة والسمكة واختبارات التقييم.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
