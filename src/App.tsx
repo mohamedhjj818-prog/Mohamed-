@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   CheckCircle2,
@@ -17,10 +17,22 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { PromoAdModal } from './components/PromoAdModal';
-import { InteractiveBookStudio } from './components/interactive/InteractiveBookStudio';
-import { OwnerAnalyticsDashboard } from './components/analytics/OwnerAnalyticsDashboard';
+import { PWAInstallButton } from './components/PWAInstallButton';
 import { SupportLinksRow } from './components/SocialQrCodes';
+
+const PromoAdModal = lazy(() =>
+  import('./components/PromoAdModal').then((m) => ({ default: m.PromoAdModal }))
+);
+const InteractiveBookStudio = lazy(() =>
+  import('./components/interactive/InteractiveBookStudio').then((m) => ({
+    default: m.InteractiveBookStudio,
+  }))
+);
+const OwnerAnalyticsDashboard = lazy(() =>
+  import('./components/analytics/OwnerAnalyticsDashboard').then((m) => ({
+    default: m.OwnerAnalyticsDashboard,
+  }))
+);
 import { generateBookPdf, type PdfExportResult } from './utils/pdfExporter';
 import {
   flushAnalyticsDuration,
@@ -147,6 +159,7 @@ export default function App() {
         brand: '',
         phone: '',
         codeHash: '',
+        licenseParam: '',
       };
     }
     const qs = new URLSearchParams(window.location.search);
@@ -159,6 +172,7 @@ export default function App() {
       brand: qs.get('brand') || '',
       phone: qs.get('phone') || '',
       codeHash: qs.get('code') || '',
+      licenseParam: qs.get('license') || '',
     };
   }, []);
 
@@ -592,32 +606,55 @@ export default function App() {
 
   if (showAdmin) {
     return (
-      <OwnerAnalyticsDashboard
-        onExit={() => {
-          setShowAdmin(false);
-          if (typeof window !== 'undefined' && window.location.search.includes('mode=admin')) {
-            const url = new URL(window.location.href);
-            url.searchParams.delete('mode');
-            window.history.replaceState({}, '', url.pathname + url.search);
-          }
-        }}
-      />
+      <Suspense
+        fallback={
+          <div
+            dir="rtl"
+            className="flex min-h-[100dvh] items-center justify-center bg-[#F0F9FF] text-sm font-extrabold text-sky-700"
+          >
+            جارٍ فتح لوحة المتابعة...
+          </div>
+        }
+      >
+        <OwnerAnalyticsDashboard
+          onExit={() => {
+            setShowAdmin(false);
+            if (typeof window !== 'undefined' && window.location.search.includes('mode=admin')) {
+              const url = new URL(window.location.href);
+              url.searchParams.delete('mode');
+              window.history.replaceState({}, '', url.pathname + url.search);
+            }
+          }}
+        />
+      </Suspense>
     );
   }
 
   if (sharedLinkParams.isInteractiveEntry && sharedLinkParams.isLocked) {
     return (
-      <InteractiveBookStudio
-        open
-        lockedMode
-        requiredCodeHash={sharedLinkParams.codeHash}
-        settings={interactiveSettings}
-        onUpdateChildName={(name) => setSettings((s) => ({ ...s, childName: name }))}
-        onCalmModeChange={(calm) => {
-          calmModeRef.current = calm;
-        }}
-        onClose={() => {}}
-      />
+      <Suspense
+        fallback={
+          <div
+            dir="rtl"
+            className="flex min-h-[100dvh] items-center justify-center bg-[#F0F9FF] text-sm font-extrabold text-sky-700"
+          >
+            جارٍ فتح الكتاب التفاعلي...
+          </div>
+        }
+      >
+        <InteractiveBookStudio
+          open
+          lockedMode
+          requiredCodeHash={sharedLinkParams.codeHash}
+          licenseParam={sharedLinkParams.licenseParam}
+          settings={interactiveSettings}
+          onUpdateChildName={(name) => setSettings((s) => ({ ...s, childName: name }))}
+          onCalmModeChange={(calm) => {
+            calmModeRef.current = calm;
+          }}
+          onClose={() => {}}
+        />
+      </Suspense>
     );
   }
 
@@ -701,6 +738,7 @@ export default function App() {
               <Download className="h-4 w-4" />
               <span>تحميل PDF</span>
             </button>
+            <PWAInstallButton />
           </div>
         </header>
 
@@ -1233,23 +1271,49 @@ export default function App() {
         </div>
       )}
 
-      <PromoAdModal
-        open={promoOpen}
-        onClose={() => setPromoOpen(false)}
-        settings={settings}
-        totalPages={totalPages}
-        initialMode={promoMode}
-      />
+      {promoOpen && (
+        <Suspense
+          fallback={
+            <div
+              dir="rtl"
+              className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 text-sm font-extrabold text-white"
+            >
+              جارٍ تجهيز الاستوديو الإعلاني...
+            </div>
+          }
+        >
+          <PromoAdModal
+            open={promoOpen}
+            onClose={() => setPromoOpen(false)}
+            settings={settings}
+            totalPages={totalPages}
+            initialMode={promoMode}
+          />
+        </Suspense>
+      )}
 
-      <InteractiveBookStudio
-        open={interactiveOpen}
-        settings={interactiveSettings}
-        onUpdateChildName={(name) => setSettings((s) => ({ ...s, childName: name }))}
-        onCalmModeChange={(calm) => {
-          calmModeRef.current = calm;
-        }}
-        onClose={() => setInteractiveOpen(false)}
-      />
+      {interactiveOpen && (
+        <Suspense
+          fallback={
+            <div
+              dir="rtl"
+              className="no-print fixed inset-0 z-50 flex items-center justify-center bg-[#F0F9FF] text-sm font-extrabold text-sky-700"
+            >
+              جارٍ فتح النسخة التفاعلية...
+            </div>
+          }
+        >
+          <InteractiveBookStudio
+            open={interactiveOpen}
+            settings={interactiveSettings}
+            onUpdateChildName={(name) => setSettings((s) => ({ ...s, childName: name }))}
+            onCalmModeChange={(calm) => {
+              calmModeRef.current = calm;
+            }}
+            onClose={() => setInteractiveOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {/* Off-screen exact A4 capture host */}
       <div

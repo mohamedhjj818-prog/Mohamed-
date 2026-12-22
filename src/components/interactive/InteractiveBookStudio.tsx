@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   ArrowRight,
@@ -53,16 +53,34 @@ import {
   speakEnglish,
   syncAudioPreferences,
 } from '../../utils/interactiveAudio';
-import { InteractiveLetterStudio } from './InteractiveLetterStudio';
-import { InteractiveGamesHub } from './InteractiveGamesHub';
-import { InteractiveBookFlipbook } from './InteractiveBookFlipbook';
-import { ParentTeacherGuideView } from './ParentTeacherGuideView';
+import { PWAInstallButton } from '../PWAInstallButton';
 import { SupportLinksRow, buildWhatsAppUrl } from '../SocialQrCodes';
 import { SatisfactionFeedbackModal } from '../analytics/SatisfactionFeedbackModal';
+
+const InteractiveLetterStudio = lazy(() =>
+  import('./InteractiveLetterStudio').then((m) => ({ default: m.InteractiveLetterStudio }))
+);
+const InteractiveGamesHub = lazy(() =>
+  import('./InteractiveGamesHub').then((m) => ({ default: m.InteractiveGamesHub }))
+);
+const InteractiveBookFlipbook = lazy(() =>
+  import('./InteractiveBookFlipbook').then((m) => ({ default: m.InteractiveBookFlipbook }))
+);
+const ParentTeacherGuideView = lazy(() =>
+  import('./ParentTeacherGuideView').then((m) => ({ default: m.ParentTeacherGuideView }))
+);
 import {
   hasSubmittedFeedback,
   markSessionViewChange,
 } from '../../utils/analytics';
+import {
+  activateOrVerifyLicense,
+  getSavedLicenseCode,
+  isValidLicenseCodeFormat,
+  normalizeLicenseCode,
+  verifySavedLicenseSilently,
+  type LicenseFailReason,
+} from '../../utils/licenses';
 
 type DigitalView = 'cover' | 'map' | 'letter' | 'book' | 'games' | 'guide' | 'certificate';
 
@@ -83,6 +101,8 @@ interface InteractiveBookStudioProps {
   lockedMode?: boolean;
   /** Optional hashed access code from URL (?code=...) */
   requiredCodeHash?: string;
+  /** Optional single-device license param from URL (?license=required or ?license=LS-XXXX-XXXX) */
+  licenseParam?: string;
   /** Optional callback to inform analytics about calm mode usage */
   onCalmModeChange?: (calm: boolean) => void;
 }
@@ -105,6 +125,7 @@ export const InteractiveBookStudio: React.FC<InteractiveBookStudioProps> = ({
   onClose,
   lockedMode = false,
   requiredCodeHash = '',
+  licenseParam = '',
   onCalmModeChange,
 }) => {
   const [progress, setProgress] = useState<InteractiveProgressData>(() =>
@@ -189,6 +210,82 @@ export const InteractiveBookStudio: React.FC<InteractiveBookStudioProps> = ({
       }
     }
   }, [requiredCodeHash]);
+
+  // Optional single-device license enforcement (locks copy to 1 device in Firestore!)
+  const requiresSingleDeviceLicense = Boolean(lockedMode && licenseParam.trim().length > 0);
+  const [licenseChecking, setLicenseChecking] = useState<boolean>(requiresSingleDeviceLicense);
+  const [licenseVerified, setLicenseVerified] = useState<boolean>(!requiresSingleDeviceLicense);
+  const [activeLicenseCode, setActiveLicenseCode] = useState<string>('');
+  const [licenseInput, setLicenseInput] = useState<string>(() =>
+    isValidLicenseCodeFormat(licenseParam) ? normalizeLicenseCode(licenseParam) : ''
+  );
+  const [licenseError, setLicenseError] = useState<string | null>(null);
+  const [licenseSubmitting, setLicenseSubmitting] = useState(false);
+
+  const mapLicenseErrorAr = (reason: LicenseFailReason): string => {
+    switch (reason) {
+      case 'bound_other_device':
+        return 'هذه النسخة مُفعّلة بالفعل على جهاز آخر ولا يمكن استخدامها أو مشاركتها مع جهاز ثانٍ.';
+      case 'revoked':
+        return 'تم إيقاف هذه النسخة من قِبل المعلّمة، يرجى التواصل للدعم.';
+      case 'not_found':
+        return 'كود التفعيل غير موجود، تأكد من كتابته بدقة (مثال: LS-7K4M-9X2P).';
+      case 'invalid_format':
+        return 'صيغة الكود غير صحيحة — يجب أن يكون بهذا الشكل: LS-XXXX-XXXX.';
+      case 'network_error':
+      default:
+        return 'تعذّر التحقق من الكود الآن، تأكد من الاتصال بالإنترنت وحاول مرة أخرى.';
+    }
+  };
+
+  useEffect(() => {
+    if (!requiresSingleDeviceLicense) {
+      setLicenseChecking(false);
+      setLicenseVerified(true);
+      return;
+    }
+
+    let cancelled = false;
+    const runInitialCheck = async () => {
+      setLicenseChecking(true);
+      setLicenseError(null);
+      const paramTrim = licenseParam.trim();
+      if (isValidLicenseCodeFormat(paramTrim)) {
+        const res = await activateOrVerifyLicense(paramTrim);
+        if (cancelled) return;
+        if (res.ok) {
+          setActiveLicenseCode(res.code);
+          setLicenseVerified(true);
+        } else {
+          setLicenseVerified(false);
+          setLicenseError(mapLicenseErrorAr(res.reason));
+        }
+        setLicenseChecking(false);
+        return;
+      }
+
+      const saved = getSavedLicenseCode();
+      if (saved) {
+        const res = await verifySavedLicenseSilently(saved);
+        if (cancelled) return;
+        if (res.ok) {
+          setActiveLicenseCode(res.code);
+          setLicenseVerified(true);
+        } else {
+          setLicenseVerified(false);
+          setLicenseError(mapLicenseErrorAr(res.reason));
+        }
+      } else {
+        setLicenseVerified(false);
+      }
+      setLicenseChecking(false);
+    };
+
+    void runInitialCheck();
+    return () => {
+      cancelled = true;
+    };
+  }, [requiresSingleDeviceLicense, licenseParam]);
 
   const effectiveLocked = lockedMode || previewLocked;
   const presenterName = settings.teacherName.trim() || 'Ms. Mai Elshaboury';
@@ -420,6 +517,102 @@ export const InteractiveBookStudio: React.FC<InteractiveBookStudioProps> = ({
 
   if (!open) return null;
 
+  /* ---------- SINGLE-DEVICE LICENSE GATE (PREVENTS SHARING A COPY) ---------- */
+  if (requiresSingleDeviceLicense && (licenseChecking || !licenseVerified)) {
+    const handleActivateSubmit = async (e: React.FormEvent) => {
+      e.preventDefault();
+      if (licenseSubmitting) return;
+      setLicenseSubmitting(true);
+      setLicenseError(null);
+      const res = await activateOrVerifyLicense(licenseInput);
+      setLicenseSubmitting(false);
+      if (res.ok) {
+        playSuccess(progress.soundEnabled);
+        setActiveLicenseCode(res.code);
+        setLicenseVerified(true);
+      } else {
+        playTryAgain(progress.soundEnabled);
+        setLicenseError(mapLicenseErrorAr(res.reason));
+      }
+    };
+
+    return (
+      <div
+        dir="rtl"
+        onContextMenu={(e) => e.preventDefault()}
+        className="fixed inset-0 z-50 flex items-center justify-center bg-gradient-to-br from-slate-900 via-sky-900 to-emerald-900 p-4 select-none"
+      >
+        <div className="w-full max-w-md rounded-3xl border-4 border-white bg-white p-7 text-center shadow-2xl">
+          <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700">
+            <ShieldCheck className="h-8 w-8" />
+          </span>
+          <h1 dir="ltr" className="mt-4 font-en-display text-3xl font-bold text-slate-900">
+            Little Stars ABC
+          </h1>
+          <p className="mt-1 text-sm font-extrabold text-emerald-700">
+            نسخة شخصية محمية (جهاز واحد فقط)
+          </p>
+
+          {licenseChecking ? (
+            <div className="mt-6 flex flex-col items-center gap-2 py-4 text-xs font-extrabold text-slate-600">
+              <div className="h-8 w-8 animate-spin rounded-full border-4 border-sky-200 border-t-sky-600" />
+              <span>جارٍ التحقق من ملكية هذه النسخة...</span>
+            </div>
+          ) : (
+            <form onSubmit={handleActivateSubmit} className="mt-5 space-y-3 text-right">
+              <div>
+                <label className="mb-1.5 flex items-center gap-1.5 text-xs font-extrabold text-slate-700">
+                  <KeyRound className="h-4 w-4 text-emerald-600" />
+                  <span>أدخل كود التفعيل الشخصي الخاص بك:</span>
+                </label>
+                <input
+                  type="text"
+                  dir="ltr"
+                  value={licenseInput}
+                  onChange={(e) => {
+                    setLicenseInput(e.target.value.toUpperCase());
+                    setLicenseError(null);
+                  }}
+                  placeholder="LS-XXXX-XXXX"
+                  className="w-full rounded-2xl border-2 border-slate-200 bg-slate-50 px-4 py-3 text-center font-en-display text-lg font-bold tracking-widest text-slate-900 outline-none focus:border-emerald-500 focus:bg-white"
+                  autoFocus
+                />
+                {licenseError && (
+                  <p className="mt-2.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-center text-xs font-extrabold leading-relaxed text-rose-700">
+                    {licenseError}
+                  </p>
+                )}
+              </div>
+
+              <button
+                type="submit"
+                disabled={licenseSubmitting}
+                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 py-3.5 text-sm font-extrabold text-white shadow-md hover:bg-emerald-700 disabled:opacity-60 cursor-pointer"
+              >
+                <Lock className="h-4 w-4" />
+                <span>{licenseSubmitting ? 'جارٍ التفعيل...' : 'تفعيل وربط النسخة بهذا الجهاز'}</span>
+              </button>
+
+              <p className="text-center text-[10.5px] font-semibold leading-relaxed text-slate-400">
+                بمجرد التفعيل يُربط الكود بهذا الجهاز فقط ولا يمكن استخدامه أو إرساله لجهاز آخر.
+              </p>
+            </form>
+          )}
+
+          <p className="mt-4 text-[11px] font-bold text-slate-400">
+            للحصول على نسخة شخصية أو نقل نسختك لجهاز جديد تواصل مباشرة:
+          </p>
+          <div className="mt-2">
+            <SupportLinksRow phone={contactPhone} compact includeYouTube={false} />
+          </div>
+          <p dir="ltr" className="mt-2 font-en-display text-xs font-bold text-slate-500">
+            {contactPhone}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   /* ---------- OPTIONAL ACCESS CODE GATE FOR PROTECTED SHARED LINKS ---------- */
   if (effectiveLocked && requiredCodeHash && !gateUnlocked) {
     const handleUnlock = (e: React.FormEvent) => {
@@ -526,7 +719,7 @@ export const InteractiveBookStudio: React.FC<InteractiveBookStudioProps> = ({
         <div
           aria-hidden="true"
           dir="ltr"
-          className="no-print pointer-events-none fixed inset-0 z-40 flex flex-col items-center justify-around overflow-hidden opacity-[0.045]"
+          className="no-print gpu-layer pointer-events-none fixed inset-0 z-40 flex flex-col items-center justify-around overflow-hidden opacity-[0.045]"
         >
           {[0, 1, 2].map((row) => (
             <div
@@ -534,7 +727,7 @@ export const InteractiveBookStudio: React.FC<InteractiveBookStudioProps> = ({
               className="flex w-[140%] -rotate-[22deg] items-center justify-around"
             >
               <span className="font-en-display whitespace-nowrap text-3xl font-bold text-slate-900">
-                {presenterName}
+                {presenterName}{activeLicenseCode ? ` · ${activeLicenseCode}` : ''}
               </span>
               <span className="font-en-display whitespace-nowrap text-3xl font-bold text-slate-900">
                 Little Stars ABC · {contactPhone}
@@ -562,7 +755,7 @@ export const InteractiveBookStudio: React.FC<InteractiveBookStudioProps> = ({
       )}
 
       {/* Top Interactive Navigation Bar */}
-      <header className="no-print relative z-20 shrink-0 border-b border-slate-200 bg-white/95 px-3 py-2.5 shadow-xs backdrop-blur-xs sm:px-6">
+      <header className="no-print relative z-20 shrink-0 border-b border-slate-200 bg-white px-3 py-2.5 shadow-xs sm:bg-white/95 sm:backdrop-blur-xs sm:px-6">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2.5">
           {/* Left: Back (Creator only) + Brand */}
           <div className="flex items-center gap-2.5">
@@ -707,6 +900,8 @@ export const InteractiveBookStudio: React.FC<InteractiveBookStudioProps> = ({
                 {progress.soundEnabled ? `${Math.round(progress.volume * 100)}%` : 'كتم'}
               </span>
             </button>
+
+            <PWAInstallButton />
           </div>
         </div>
       </header>
@@ -778,7 +973,7 @@ export const InteractiveBookStudio: React.FC<InteractiveBookStudioProps> = ({
                   if (e.key === 'Enter' || e.key === ' ') triggerOpenBook();
                 }}
                 aria-label="افتح كتاب Little Stars ABC"
-                className={`group relative cursor-pointer overflow-hidden rounded-2xl border-4 border-white shadow-[0_28px_60px_-14px_rgba(15,23,42,0.42)] transition-all duration-300 ${
+                className={`gpu-layer group relative cursor-pointer overflow-hidden rounded-2xl border-4 border-white shadow-[0_28px_60px_-14px_rgba(15,23,42,0.42)] transition-transform duration-300 ${
                   coverOpening
                     ? 'scale-105 -translate-y-4 opacity-0'
                     : 'hover:-translate-y-1.5 hover:shadow-[0_34px_66px_-12px_rgba(15,23,42,0.5)]'
@@ -1122,48 +1317,80 @@ export const InteractiveBookStudio: React.FC<InteractiveBookStudioProps> = ({
 
         {/* ---------- VIEW 2: FULL 162-PAGE INTERACTIVE BOOK FLIPBOOK ---------- */}
         {view === 'book' && (
-          <InteractiveBookFlipbook
-            settings={settings}
-            soundEnabled={progress.soundEnabled}
-            calmMode={progress.calmMode}
-            initialPageId={bookInitialPageId}
-          />
+          <Suspense
+            fallback={
+              <div className="flex min-h-[50vh] items-center justify-center text-sm font-extrabold text-sky-700">
+                جارٍ فتح الكتاب (162 صفحة)...
+              </div>
+            }
+          >
+            <InteractiveBookFlipbook
+              settings={settings}
+              soundEnabled={progress.soundEnabled}
+              calmMode={progress.calmMode}
+              initialPageId={bookInitialPageId}
+            />
+          </Suspense>
         )}
 
         {/* ---------- VIEW 2B: PARENT & TEACHER GUIDE (+ LEARNING DIFFICULTIES) ---------- */}
         {view === 'guide' && (
-          <ParentTeacherGuideView
-            presenterName={presenterName}
-            contactPhone={contactPhone}
-            onOpenBookPage={(pageId) => {
-              playPop(progress.soundEnabled);
-              setBookInitialPageId(pageId);
-              setView('book');
-            }}
-          />
+          <Suspense
+            fallback={
+              <div className="flex min-h-[50vh] items-center justify-center text-sm font-extrabold text-sky-700">
+                جارٍ تحميل الإرشادات...
+              </div>
+            }
+          >
+            <ParentTeacherGuideView
+              presenterName={presenterName}
+              contactPhone={contactPhone}
+              onOpenBookPage={(pageId) => {
+                playPop(progress.soundEnabled);
+                setBookInitialPageId(pageId);
+                setView('book');
+              }}
+            />
+          </Suspense>
         )}
 
         {/* ---------- VIEW 3: 5 INTERACTIVE ACTIVITIES FOR SELECTED LETTER ---------- */}
         {view === 'letter' && (
-          <InteractiveLetterStudio
-            letter={selectedLetter}
-            letterProgress={progress.letters[selectedLetter.upper] || {}}
-            soundEnabled={progress.soundEnabled}
-            calmMode={progress.calmMode}
-            onCompleteActivity={handleCompleteActivity}
-            onSelectLetter={(upper) => setSelectedUpper(upper)}
-            onBackToMap={() => setView('map')}
-          />
+          <Suspense
+            fallback={
+              <div className="flex min-h-[50vh] items-center justify-center text-sm font-extrabold text-sky-700">
+                جارٍ تحميل أنشطة الحرف...
+              </div>
+            }
+          >
+            <InteractiveLetterStudio
+              letter={selectedLetter}
+              letterProgress={progress.letters[selectedLetter.upper] || {}}
+              soundEnabled={progress.soundEnabled}
+              calmMode={progress.calmMode}
+              onCompleteActivity={handleCompleteActivity}
+              onSelectLetter={(upper) => setSelectedUpper(upper)}
+              onBackToMap={() => setView('map')}
+            />
+          </Suspense>
         )}
 
         {/* ---------- VIEW 3: BONUS GAMES HUB ---------- */}
         {view === 'games' && (
-          <InteractiveGamesHub
-            soundEnabled={progress.soundEnabled}
-            calmMode={progress.calmMode}
-            bestQuizStreak={progress.bestQuizStreak}
-            onGameCompleted={handleGameCompleted}
-          />
+          <Suspense
+            fallback={
+              <div className="flex min-h-[50vh] items-center justify-center text-sm font-extrabold text-sky-700">
+                جارٍ تحميل الألعاب...
+              </div>
+            }
+          >
+            <InteractiveGamesHub
+              soundEnabled={progress.soundEnabled}
+              calmMode={progress.calmMode}
+              bestQuizStreak={progress.bestQuizStreak}
+              onGameCompleted={handleGameCompleted}
+            />
+          </Suspense>
         )}
 
         {/* ---------- VIEW 4: BADGES & PRINTABLE CERTIFICATE ---------- */}
@@ -1377,6 +1604,17 @@ export const InteractiveBookStudio: React.FC<InteractiveBookStudioProps> = ({
                   />
                   <p className="mt-1 text-[10.5px] font-semibold text-amber-900/80">
                     عند كتابة رمز، لن يُفتح الكتاب إلا لمن ترسل له الرمز مع الرابط.
+                  </p>
+                </div>
+
+                {/* Single-Device Per-Buyer License Info */}
+                <div className="rounded-2xl border border-emerald-200 bg-emerald-50/80 p-3.5 text-[11px] font-bold leading-relaxed text-emerald-950">
+                  <p className="flex items-center gap-1.5 font-extrabold text-emerald-900">
+                    <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                    <span>تريد نسخة واحدة لكل شخص لا يمكن مشاركتها؟</span>
+                  </p>
+                  <p className="mt-1 text-emerald-800">
+                    من <strong>لوحة المتابعة الخاصة (/?mode=admin)</strong> افتح تبويب <strong>«تراخيص النسخ (جهاز واحد)»</strong> وأنشئ كوداً فريداً لكل مشترٍ — يُقفل تلقائياً على أول جهاز يفتحه ويرفض أي جهاز ثانٍ فوراً!
                   </p>
                 </div>
 

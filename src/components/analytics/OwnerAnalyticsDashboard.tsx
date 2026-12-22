@@ -20,6 +20,7 @@ import {
   Clock,
   Copy,
   Heart,
+  KeyRound,
   Loader2,
   LogOut,
   Monitor,
@@ -31,6 +32,7 @@ import {
   Tablet,
   Users,
 } from 'lucide-react';
+import { LicenseManagerPanel } from './LicenseManagerPanel';
 import {
   OWNER_ADMIN_EMAIL,
   OperationType,
@@ -102,6 +104,7 @@ export const OwnerAnalyticsDashboard: React.FC<OwnerAnalyticsDashboardProps> = (
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copiedUrl, setCopiedUrl] = useState(false);
+  const [activeTab, setActiveTab] = useState<'analytics' | 'licenses'>('analytics');
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => {
@@ -360,6 +363,38 @@ export const OwnerAnalyticsDashboard: React.FC<OwnerAnalyticsDashboardProps> = (
       </header>
 
       <main className="mx-auto mt-5 flex max-w-6xl flex-col gap-5 px-4 sm:px-6">
+        {/* Tab Switcher: Analytics vs Single-Device Licenses */}
+        <div className="flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xs">
+          <button
+            type="button"
+            onClick={() => setActiveTab('analytics')}
+            className={`flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-extrabold transition-colors cursor-pointer sm:flex-none ${
+              activeTab === 'analytics'
+                ? 'bg-sky-600 text-white shadow-xs'
+                : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            <BarChart3 className="h-4 w-4" />
+            <span>الإحصائيات والرضا</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('licenses')}
+            className={`flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-extrabold transition-colors cursor-pointer sm:flex-none ${
+              activeTab === 'licenses'
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            <KeyRound className="h-4 w-4" />
+            <span>تراخيص النسخ (جهاز واحد)</span>
+          </button>
+        </div>
+
+        {activeTab === 'licenses' ? (
+          <LicenseManagerPanel />
+        ) : (
+          <>
         {errorMsg && (
           <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs font-extrabold text-rose-800">
             {errorMsg}
@@ -573,6 +608,8 @@ export const OwnerAnalyticsDashboard: React.FC<OwnerAnalyticsDashboardProps> = (
             </div>
           )}
         </section>
+          </>
+        )}
       </main>
     </div>
   );

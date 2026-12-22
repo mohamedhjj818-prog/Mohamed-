@@ -12,6 +12,10 @@ service cloud.firestore {
       return id is string && id.size() >= 4 && id.size() <= 80 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidLicenseCode(code) {
+      return code is string && code.size() == 12 && code.matches('^LS-[A-Z2-9]{4}-[A-Z2-9]{4}$');
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -74,6 +78,43 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    // Validation Blueprint: License (single-device copy lock + attempt counter)
+    function isValidLicense(data) {
+      return data.keys().hasAll(['code', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'code', 'status', 'buyerLabel', 'boundDeviceId', 'deviceType',
+          'lastBrowser', 'blockedAttempts', 'createdAt', 'activatedAt', 'lastSeenAt', 'updatedAt'
+        ])
+        && isValidLicenseCode(data.code)
+        && data.status in ['unused', 'active', 'revoked']
+        && (!('buyerLabel' in data) || (data.buyerLabel is string && data.buyerLabel.size() <= 80))
+        && (!('boundDeviceId' in data) || (data.boundDeviceId is string && data.boundDeviceId.size() >= 8 && data.boundDeviceId.size() <= 80 && data.boundDeviceId.matches('^[a-zA-Z0-9_\\-]+$')))
+        && (!('deviceType' in data) || data.deviceType in ['mobile', 'tablet', 'desktop'])
+        && (!('lastBrowser' in data) || (data.lastBrowser is string && data.lastBrowser.size() <= 40))
+        && (!('blockedAttempts' in data) || (data.blockedAttempts is int && data.blockedAttempts >= 0 && data.blockedAttempts <= 5000))
+        && (!('activatedAt' in data) || data.activatedAt is timestamp)
+        && (!('lastSeenAt' in data) || data.lastSeenAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: LicenseDevice subcollection
+    function isValidLicenseDevice(data) {
+      return data.keys().hasAll([
+          'deviceId', 'deviceType', 'browserName', 'status', 'openCount', 'firstSeenAt', 'lastSeenAt'
+        ])
+        && data.keys().hasOnly([
+          'deviceId', 'deviceType', 'browserName', 'status', 'openCount', 'firstSeenAt', 'lastSeenAt'
+        ])
+        && data.deviceId is string && data.deviceId.size() >= 8 && data.deviceId.size() <= 80 && data.deviceId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.deviceType in ['mobile', 'tablet', 'desktop']
+        && data.browserName is string && data.browserName.size() >= 1 && data.browserName.size() <= 40
+        && data.status in ['primary', 'blocked']
+        && data.openCount is int && data.openCount >= 1 && data.openCount <= 10000
+        && data.firstSeenAt is timestamp
+        && data.lastSeenAt is timestamp;
+    }
+
     // Anonymous visitor sessions (strictly validated writes; admin-only reads & deletes)
     match /sessions/{sessionId} {
       allow get: if isValidId(sessionId) && isAdmin();
@@ -114,6 +155,117 @@ service cloud.firestore {
 
       allow update: if false;
       allow delete: if isValidId(feedbackId) && isAdmin();
+    }
+
+    // Single-device licenses (owner CRUD + list; atomic single-device bind + attempt tracking)
+    match /licenses/{code} {
+      allow get: if isValidLicenseCode(code) || isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidLicenseCode(code)
+        && isValidLicense(incoming())
+        && isAdmin()
+        && incoming().code == code
+        && incoming().status == 'unused'
+        && !('boundDeviceId' in incoming())
+        && !('deviceType' in incoming())
+        && !('activatedAt' in incoming())
+        && !('lastSeenAt' in incoming())
+        && (!('blockedAttempts' in incoming()) || incoming().blockedAttempts == 0)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidLicenseCode(code)
+        && isValidLicense(incoming())
+        && incoming().code == existing().code
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Tier 1: Owner admin can revoke, reset device binding, or update non-PII label
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'buyerLabel', 'boundDeviceId', 'deviceType',
+              'lastBrowser', 'blockedAttempts', 'activatedAt', 'lastSeenAt', 'updatedAt'
+            ])
+          )
+          ||
+          // Tier 2A: One-time atomic activation binding an unused code to exactly ONE device
+          (
+            existing().status == 'unused'
+            && !('boundDeviceId' in existing())
+            && incoming().status == 'active'
+            && ('boundDeviceId' in incoming())
+            && ('deviceType' in incoming())
+            && incoming().activatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'boundDeviceId', 'deviceType', 'lastBrowser', 'activatedAt', 'lastSeenAt', 'updatedAt'
+            ])
+          )
+          ||
+          // Tier 2B: Same authorized device refreshing lastSeenAt / browser label
+          (
+            existing().status == 'active'
+            && incoming().status == 'active'
+            && incoming().boundDeviceId == existing().boundDeviceId
+            && incoming().lastSeenAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'lastBrowser', 'lastSeenAt', 'updatedAt'
+            ])
+          )
+          ||
+          // Tier 2C: Blocked attempt counter incremented by +1 when a DIFFERENT device/browser tries the code
+          (
+            existing().status == 'active'
+            && incoming().status == 'active'
+            && incoming().boundDeviceId == existing().boundDeviceId
+            && (
+              (!('blockedAttempts' in existing()) && incoming().blockedAttempts == 1)
+              || (('blockedAttempts' in existing()) && incoming().blockedAttempts == existing().blockedAttempts + 1)
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'blockedAttempts', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidLicenseCode(code) && isAdmin();
+
+      // Subcollection recording every distinct browser/device that opened or attempted this license
+      match /devices/{deviceId} {
+        allow get: if isValidLicenseCode(code) && isValidId(deviceId);
+        allow list: if isAdmin();
+
+        allow create: if isValidLicenseCode(code)
+          && isValidId(deviceId)
+          && isValidLicenseDevice(incoming())
+          && incoming().deviceId == deviceId
+          && incoming().openCount == 1
+          && incoming().firstSeenAt == request.time
+          && incoming().lastSeenAt == request.time
+          && existsAfter(/databases/$(database)/documents/licenses/$(code))
+          && (
+            (incoming().status == 'primary' && getAfter(/databases/$(database)/documents/licenses/$(code)).data.boundDeviceId == deviceId)
+            || (incoming().status == 'blocked' && getAfter(/databases/$(database)/documents/licenses/$(code)).data.boundDeviceId != deviceId)
+          );
+
+        allow update: if isValidLicenseCode(code)
+          && isValidId(deviceId)
+          && isValidLicenseDevice(incoming())
+          && incoming().deviceId == existing().deviceId
+          && incoming().firstSeenAt == existing().firstSeenAt
+          && incoming().lastSeenAt == request.time
+          && incoming().openCount == existing().openCount + 1
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'openCount', 'browserName', 'deviceType', 'status', 'lastSeenAt'
+          ])
+          && (
+            (incoming().status == 'primary' && get(/databases/$(database)/documents/licenses/$(code)).data.boundDeviceId == deviceId)
+            || (incoming().status == 'blocked' && get(/databases/$(database)/documents/licenses/$(code)).data.boundDeviceId != deviceId)
+          );
+
+        allow delete: if isValidLicenseCode(code) && isValidId(deviceId) && isAdmin();
+      }
     }
 
     // Admin marker docs (server-managed only)

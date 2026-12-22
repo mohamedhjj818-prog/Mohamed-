@@ -146,6 +146,124 @@
         }
       },
       "required": ["enabled"]
+    },
+    "License": {
+      "title": "Single-Device Book License",
+      "description": "Unique high-entropy license code created by the owner and atomically bound to a single device/browser on first activation so a copy cannot be shared with a second device.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 12,
+          "pattern": "^LS-[A-Z2-9]{4}-[A-Z2-9]{4}$",
+          "description": "Unique activation code matching the document ID."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["unused", "active", "revoked"],
+          "description": "Current license state."
+        },
+        "buyerLabel": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Optional non-PII label identifying the assigned student/order."
+        },
+        "boundDeviceId": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Random device/browser token locked on first activation."
+        },
+        "deviceType": {
+          "type": "string",
+          "enum": ["mobile", "tablet", "desktop"],
+          "description": "Device class where the license was activated."
+        },
+        "lastBrowser": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Short browser family label (e.g. Chrome, Safari, Edge)."
+        },
+        "blockedAttempts": {
+          "type": "number",
+          "description": "Count of blocked open attempts from other devices/browsers (0-5000)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when owner created the code."
+        },
+        "activatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when first activated on a device."
+        },
+        "lastSeenAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last opened on the authorized device."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest update."
+        }
+      },
+      "required": ["code", "status", "createdAt", "updatedAt"]
+    },
+    "LicenseDevice": {
+      "title": "License Device / Browser Record",
+      "description": "Privacy-safe record of each distinct browser or device that opened or attempted to open a specific license code.",
+      "type": "object",
+      "properties": {
+        "deviceId": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Random browser/device token matching the document ID."
+        },
+        "deviceType": {
+          "type": "string",
+          "enum": ["mobile", "tablet", "desktop"],
+          "description": "Viewport device class."
+        },
+        "browserName": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Detected browser label (Chrome, Safari, Firefox, Edge, Samsung, Other)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["primary", "blocked"],
+          "description": "Whether this device holds the license or was blocked as a second device/browser."
+        },
+        "openCount": {
+          "type": "number",
+          "description": "Number of times this browser/device opened or tried this code."
+        },
+        "firstSeenAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of first seen attempt."
+        },
+        "lastSeenAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest seen attempt."
+        }
+      },
+      "required": [
+        "deviceId",
+        "deviceType",
+        "browserName",
+        "status",
+        "openCount",
+        "firstSeenAt",
+        "lastSeenAt"
+      ]
     }
   },
   "firestore": {
@@ -160,6 +278,14 @@
     "/admins/{uid}": {
       "schema": { "$ref": "#/entities/Admin" },
       "description": "Read-only admin allowlist documents managed out-of-band."
+    },
+    "/licenses/{code}": {
+      "schema": { "$ref": "#/entities/License" },
+      "description": "Owner-issued single-device license codes (admin CRUD & list; public exact-ID get for high-entropy LS-XXXX-XXXX codes, one-time atomic device binding, and blocked attempt counter)."
+    },
+    "/licenses/{code}/devices/{deviceId}": {
+      "schema": { "$ref": "#/entities/LicenseDevice" },
+      "description": "Per-browser/device audit subcollection showing whether a license was opened on multiple browsers/devices (admin-only list & delete)."
     }
   }
 }
