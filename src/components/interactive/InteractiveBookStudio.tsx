@@ -814,6 +814,7 @@ export const InteractiveBookStudio: React.FC<InteractiveBookStudioProps> = ({
                 className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-extrabold text-slate-700 hover:bg-slate-100 cursor-pointer"
               >
                 <ArrowRight className="h-4 w-4" />
+                <span className="sm:hidden">المطبوع</span>
                 <span className="hidden sm:inline">الكتاب المطبوع</span>
               </button>
             )}

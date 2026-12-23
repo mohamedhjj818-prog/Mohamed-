@@ -63,7 +63,21 @@ class AppErrorBoundary extends React.Component<
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   try {
-    registerSW({immediate: true});
+    let refreshing = false;
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || refreshing) return;
+      refreshing = true;
+      window.location.reload();
+    });
+    registerSW({
+      immediate: true,
+      onRegisteredSW(_swUrl, registration) {
+        if (!registration) return;
+        // Check right away for any newly deployed version on Firebase Hosting
+        void registration.update();
+      },
+    });
   } catch {
     // Ignore service worker registration errors in restricted browsers
   }

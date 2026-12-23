@@ -702,6 +702,14 @@ export default function App() {
           <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto sm:gap-2">
             <button
               type="button"
+              onClick={() => setPrintDialogOpen(true)}
+              className="flex items-center gap-1.5 rounded-lg bg-sky-600 px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-sky-700 whitespace-nowrap shrink-0 cursor-pointer sm:gap-2 sm:px-4"
+            >
+              <Download className="h-4 w-4" />
+              <span>تحميل PDF</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setInteractiveOpen(true)}
               className="flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-extrabold text-white shadow-xs transition-colors hover:bg-emerald-700 whitespace-nowrap shrink-0 cursor-pointer sm:px-3.5"
             >
@@ -730,21 +738,13 @@ export default function App() {
               <Megaphone className="h-4 w-4" />
               <span>بوستر إعلاني</span>
             </button>
-            <button
-              type="button"
-              onClick={() => setPrintDialogOpen(true)}
-              className="flex items-center gap-1.5 rounded-lg bg-sky-600 px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-sky-700 whitespace-nowrap shrink-0 cursor-pointer sm:gap-2 sm:px-4"
-            >
-              <Download className="h-4 w-4" />
-              <span>تحميل PDF</span>
-            </button>
             <PWAInstallButton />
           </div>
         </header>
 
         {/* Two-Zone Studio */}
         <div className="flex flex-1 flex-col lg:flex-row">
-          <aside className="w-full border-b border-slate-200 bg-white lg:w-[310px] lg:shrink-0 lg:border-b-0 lg:border-l">
+          <aside className="order-2 w-full border-t border-slate-200 bg-white lg:order-1 lg:w-[310px] lg:shrink-0 lg:border-t-0 lg:border-l">
             <div className="flex flex-col gap-4 p-4 lg:sticky lg:top-[61px] lg:max-h-[calc(100vh-61px)] lg:overflow-y-auto">
               {/* Personalization */}
               <section className="space-y-3 border-b border-slate-100 pb-4">
@@ -970,7 +970,7 @@ export default function App() {
           </aside>
 
           {/* Main Stage */}
-          <main className="flex flex-1 flex-col items-center px-4 py-5 md:px-8">
+          <main className="order-1 flex flex-1 flex-col items-center px-4 py-5 md:px-8 lg:order-2">
             <div className="mb-5 flex w-full max-w-[920px] flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-2.5 shadow-sm">
               <div className="flex items-center gap-2">
                 <button

@@ -41,6 +41,7 @@ import {
   googleProvider,
   handleFirestoreError,
 } from '../../lib/firebase';
+import { markOwnerDevice } from '../../utils/analytics';
 
 interface SessionRow {
   id: string;
@@ -105,6 +106,7 @@ export const OwnerAnalyticsDashboard: React.FC<OwnerAnalyticsDashboardProps> = (
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [activeTab, setActiveTab] = useState<'analytics' | 'licenses'>('analytics');
+  const [activityView, setActivityView] = useState<'users' | 'sessions'>('users');
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => {
@@ -167,6 +169,7 @@ export const OwnerAnalyticsDashboard: React.FC<OwnerAnalyticsDashboardProps> = (
 
   useEffect(() => {
     if (authReady && isAuthorizedAdmin) {
+      markOwnerDevice();
       void loadAnalytics();
     }
   }, [authReady, isAuthorizedAdmin, loadAnalytics]);
@@ -181,14 +184,112 @@ export const OwnerAnalyticsDashboard: React.FC<OwnerAnalyticsDashboardProps> = (
   };
 
   const stats = useMemo(() => {
-    const uniqueVisitors = new Set(sessions.map((s) => s.visitorId)).size;
+    // Group sessions by unique visitorId so returning opens never look like separate users
+    const visitorMap = new Map<
+      string,
+      {
+        visitorId: string;
+        shortCode: string;
+        deviceType: 'mobile' | 'tablet' | 'desktop';
+        screenWidth: number;
+        screenHeight: number;
+        mode: 'interactive' | 'creator' | 'locked';
+        totalDurationSec: number;
+        totalOpens: number;
+        sessionCount: number;
+        calmModeUsed: boolean;
+        firstSeenMs: number;
+        lastSeenMs: number;
+        lastSeenTs?: Timestamp;
+      }
+    >();
+
+    for (const s of sessions) {
+      const vid = s.visitorId || s.id;
+      const updatedMs =
+        s.updatedAt && typeof s.updatedAt.toMillis === 'function'
+          ? s.updatedAt.toMillis()
+          : s.createdAt && typeof s.createdAt.toMillis === 'function'
+            ? s.createdAt.toMillis()
+            : 0;
+      const createdMs =
+        s.createdAt && typeof s.createdAt.toMillis === 'function'
+          ? s.createdAt.toMillis()
+          : updatedMs;
+
+      const existing = visitorMap.get(vid);
+      if (!existing) {
+        visitorMap.set(vid, {
+          visitorId: vid,
+          shortCode: vid.replace(/^vis_/, '').slice(0, 6).toUpperCase(),
+          deviceType: s.deviceType,
+          screenWidth: s.screenWidth,
+          screenHeight: s.screenHeight,
+          mode: s.mode,
+          totalDurationSec: s.durationSec || 0,
+          totalOpens: Math.max(1, s.viewsVisited || 1),
+          sessionCount: 1,
+          calmModeUsed: Boolean(s.calmModeUsed),
+          firstSeenMs: createdMs,
+          lastSeenMs: updatedMs,
+          lastSeenTs: s.updatedAt || s.createdAt,
+        });
+      } else {
+        existing.totalDurationSec += s.durationSec || 0;
+        existing.totalOpens += Math.max(1, s.viewsVisited || 1);
+        existing.sessionCount += 1;
+        existing.calmModeUsed = existing.calmModeUsed || Boolean(s.calmModeUsed);
+        if (createdMs && (!existing.firstSeenMs || createdMs < existing.firstSeenMs)) {
+          existing.firstSeenMs = createdMs;
+        }
+        if (updatedMs >= existing.lastSeenMs) {
+          existing.lastSeenMs = updatedMs;
+          existing.lastSeenTs = s.updatedAt || s.createdAt;
+          existing.deviceType = s.deviceType;
+          existing.screenWidth = s.screenWidth;
+          existing.screenHeight = s.screenHeight;
+          existing.mode = s.mode;
+        }
+      }
+    }
+
+    const visitorsList = Array.from(visitorMap.values()).sort(
+      (a, b) => b.lastSeenMs - a.lastSeenMs
+    );
+    const uniqueVisitors = visitorsList.length;
+    const returningVisitors = visitorsList.filter(
+      (v) => v.sessionCount > 1 || v.totalOpens > 1
+    ).length;
+
     const totalSessions = sessions.length;
     const totalSec = sessions.reduce((acc, s) => acc + (s.durationSec || 0), 0);
-    const avgSec = totalSessions > 0 ? totalSec / totalSessions : 0;
-    const calmCount = sessions.filter((s) => s.calmModeUsed).length;
-    const mobileCount = sessions.filter((s) => s.deviceType === 'mobile').length;
-    const tabletCount = sessions.filter((s) => s.deviceType === 'tablet').length;
-    const desktopCount = sessions.filter((s) => s.deviceType === 'desktop').length;
+    const avgSec = uniqueVisitors > 0 ? totalSec / uniqueVisitors : 0;
+    const calmCount = visitorsList.filter((v) => v.calmModeUsed).length;
+
+    // Unique users per device type (not inflated by repeat sessions)
+    const mobileUsers = visitorsList.filter((v) => v.deviceType === 'mobile').length;
+    const tabletUsers = visitorsList.filter((v) => v.deviceType === 'tablet').length;
+    const desktopUsers = visitorsList.filter((v) => v.deviceType === 'desktop').length;
+    const mobileSessions = sessions.filter((s) => s.deviceType === 'mobile').length;
+    const tabletSessions = sessions.filter((s) => s.deviceType === 'tablet').length;
+    const desktopSessions = sessions.filter((s) => s.deviceType === 'desktop').length;
+
+    // Build chronological visit index per session for the "All Sessions" view
+    const visitIndexBySession = new Map<string, number>();
+    const ascSessions = [...sessions].sort((a, b) => {
+      const am =
+        a.createdAt && typeof a.createdAt.toMillis === 'function' ? a.createdAt.toMillis() : 0;
+      const bm =
+        b.createdAt && typeof b.createdAt.toMillis === 'function' ? b.createdAt.toMillis() : 0;
+      return am - bm;
+    });
+    const seenCounts = new Map<string, number>();
+    for (const s of ascSessions) {
+      const vid = s.visitorId || s.id;
+      const next = (seenCounts.get(vid) || 0) + 1;
+      seenCounts.set(vid, next);
+      visitIndexBySession.set(s.id, next);
+    }
 
     const avgRating =
       feedback.length > 0
@@ -198,15 +299,21 @@ export const OwnerAnalyticsDashboard: React.FC<OwnerAnalyticsDashboardProps> = (
     const happyPct = feedback.length > 0 ? Math.round((happyCount / feedback.length) * 100) : 0;
 
     return {
+      visitorsList,
+      visitIndexBySession,
       uniqueVisitors,
+      returningVisitors,
       totalSessions,
       totalSec,
       avgSec,
       calmCount,
-      calmPct: totalSessions > 0 ? Math.round((calmCount / totalSessions) * 100) : 0,
-      mobileCount,
-      tabletCount,
-      desktopCount,
+      calmPct: uniqueVisitors > 0 ? Math.round((calmCount / uniqueVisitors) * 100) : 0,
+      mobileUsers,
+      tabletUsers,
+      desktopUsers,
+      mobileSessions,
+      tabletSessions,
+      desktopSessions,
       avgRating,
       happyPct,
     };
@@ -300,9 +407,9 @@ export const OwnerAnalyticsDashboard: React.FC<OwnerAnalyticsDashboardProps> = (
 
   /* ---------- AUTHORIZED LIVE ANALYTICS DASHBOARD ---------- */
   const deviceBars = [
-    { label: 'هواتف', count: stats.mobileCount, icon: Smartphone, color: '#0284C7' },
-    { label: 'تابلت', count: stats.tabletCount, icon: Tablet, color: '#7C3AED' },
-    { label: 'كمبيوتر', count: stats.desktopCount, icon: Monitor, color: '#059669' },
+    { label: 'هواتف', users: stats.mobileUsers, sessions: stats.mobileSessions, icon: Smartphone, color: '#0284C7' },
+    { label: 'تابلت', users: stats.tabletUsers, sessions: stats.tabletSessions, icon: Tablet, color: '#7C3AED' },
+    { label: 'كمبيوتر', users: stats.desktopUsers, sessions: stats.desktopSessions, icon: Monitor, color: '#059669' },
   ];
 
   return (
@@ -319,7 +426,7 @@ export const OwnerAnalyticsDashboard: React.FC<OwnerAnalyticsDashboardProps> = (
                 لوحة متابعة Little Stars ABC
               </h1>
               <p className="text-[11px] font-semibold text-emerald-700">
-                بيانات حقيقية ومباشرة · {user.email}
+                بيانات حقيقية ومباشرة · {user.email} · تم استبعاد جهازك من العدّ
               </p>
             </div>
           </div>
@@ -412,13 +519,13 @@ export const OwnerAnalyticsDashboard: React.FC<OwnerAnalyticsDashboardProps> = (
               {stats.uniqueVisitors}
             </p>
             <p className="mt-1 text-[11px] font-bold text-slate-400">
-              إجمالي الجلسات: {stats.totalSessions}
+              {stats.returningVisitors} عائد · إجمالي الجلسات: {stats.totalSessions}
             </p>
           </div>
 
           <div className="rounded-3xl border border-slate-200 bg-white p-4 sm:p-5 shadow-xs">
             <div className="flex items-center justify-between text-emerald-600">
-              <span className="text-xs font-extrabold text-slate-500">متوسط الوقت بالجلسة</span>
+              <span className="text-xs font-extrabold text-slate-500">متوسط الوقت للمستخدم</span>
               <Clock className="h-5 w-5" />
             </div>
             <p className="mt-2 text-2xl sm:text-3xl font-extrabold text-slate-900 tabular-nums">
@@ -454,7 +561,7 @@ export const OwnerAnalyticsDashboard: React.FC<OwnerAnalyticsDashboardProps> = (
               {stats.calmPct}%
             </p>
             <p className="mt-1 text-[11px] font-bold text-slate-400">
-              {stats.calmCount} جلسة استخدمت الوضع الهادئ
+              {stats.calmCount} مستخدم اختار الوضع الهادئ
             </p>
           </div>
         </section>
@@ -470,8 +577,8 @@ export const OwnerAnalyticsDashboard: React.FC<OwnerAnalyticsDashboardProps> = (
               {deviceBars.map((d) => {
                 const Icon = d.icon;
                 const pct =
-                  stats.totalSessions > 0
-                    ? Math.round((d.count / stats.totalSessions) * 100)
+                  stats.uniqueVisitors > 0
+                    ? Math.round((d.users / stats.uniqueVisitors) * 100)
                     : 0;
                 return (
                   <div key={d.label} className="space-y-1.5">
@@ -481,7 +588,7 @@ export const OwnerAnalyticsDashboard: React.FC<OwnerAnalyticsDashboardProps> = (
                         <span>{d.label}</span>
                       </span>
                       <span className="tabular-nums text-slate-600">
-                        {d.count} ({pct}%)
+                        {d.users} مستخدم ({pct}%) · {d.sessions} جلسة
                       </span>
                     </div>
                     <div className="h-3 w-full overflow-hidden rounded-full bg-slate-100">
@@ -546,63 +653,176 @@ export const OwnerAnalyticsDashboard: React.FC<OwnerAnalyticsDashboardProps> = (
           </div>
         </section>
 
-        {/* Recent Sessions Table */}
+        {/* Unique Users (Grouped) vs Individual Sessions Table */}
         <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs">
-          <h2 className="mb-3 text-base font-extrabold text-slate-900">
-            آخر الجلسات المسجّلة ({Math.min(sessions.length, 30)})
-          </h2>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-extrabold text-slate-900">
+              {activityView === 'users'
+                ? `المستخدمون الفريدون (${stats.visitorsList.length})`
+                : `كل الجلسات المسجّلة (${Math.min(sessions.length, 50)})`}
+            </h2>
+            <div className="flex items-center gap-1 rounded-xl bg-slate-100 p-1 text-[11px] font-extrabold">
+              <button
+                type="button"
+                onClick={() => setActivityView('users')}
+                className={`rounded-lg px-2.5 py-1 transition-colors cursor-pointer ${
+                  activityView === 'users' ? 'bg-white text-sky-700 shadow-2xs' : 'text-slate-600'
+                }`}
+              >
+                حسب المستخدم
+              </button>
+              <button
+                type="button"
+                onClick={() => setActivityView('sessions')}
+                className={`rounded-lg px-2.5 py-1 transition-colors cursor-pointer ${
+                  activityView === 'sessions' ? 'bg-white text-sky-700 shadow-2xs' : 'text-slate-600'
+                }`}
+              >
+                كل الجلسات
+              </button>
+            </div>
+          </div>
+
           {sessions.length === 0 ? (
             <p className="rounded-2xl bg-slate-50 py-8 text-center text-xs font-bold text-slate-400">
               لا توجد جلسات مسجّلة بعد — بمجرد فتح التطبيق من أي جهاز ستبدأ الأرقام بالظهور تلقائياً.
             </p>
-          ) : (
+          ) : activityView === 'users' ? (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[600px] text-right text-xs">
+              <table className="w-full min-w-[640px] text-right text-xs">
                 <thead>
                   <tr className="border-b border-slate-200 text-slate-500">
+                    <th className="py-2.5 px-3 font-extrabold">المستخدم</th>
+                    <th className="py-2.5 px-3 font-extrabold">الحالة</th>
                     <th className="py-2.5 px-3 font-extrabold">الجهاز</th>
-                    <th className="py-2.5 px-3 font-extrabold">دقة الشاشة</th>
-                    <th className="py-2.5 px-3 font-extrabold">الوقت المقضي</th>
-                    <th className="py-2.5 px-3 font-extrabold">الأقسام</th>
+                    <th className="py-2.5 px-3 font-extrabold">إجمالي الوقت</th>
+                    <th className="py-2.5 px-3 font-extrabold">مرات الفتح</th>
                     <th className="py-2.5 px-3 font-extrabold">الوضع</th>
                     <th className="py-2.5 px-3 font-extrabold">آخر نشاط</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-semibold">
-                  {sessions.slice(0, 30).map((s) => (
-                    <tr key={s.id} className="hover:bg-slate-50">
-                      <td className="py-2.5 px-3">
-                        {s.deviceType === 'mobile'
-                          ? '📱 هاتف'
-                          : s.deviceType === 'tablet'
-                            ? '📲 تابلت'
-                            : '💻 كمبيوتر'}
-                      </td>
-                      <td dir="ltr" className="py-2.5 px-3 text-right font-en-display text-slate-600 tabular-nums">
-                        {s.screenWidth} × {s.screenHeight}
-                      </td>
-                      <td className="py-2.5 px-3 font-extrabold text-emerald-700 tabular-nums">
-                        {formatDuration(s.durationSec)}
-                      </td>
-                      <td className="py-2.5 px-3 tabular-nums text-slate-700">
-                        {s.viewsVisited}
-                      </td>
-                      <td className="py-2.5 px-3">
-                        {s.calmModeUsed ? (
-                          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10.5px] font-extrabold text-emerald-800">
-                            صعوبات التعلّم
+                  {stats.visitorsList.slice(0, 50).map((v) => {
+                    const isReturning = v.sessionCount > 1 || v.totalOpens > 1;
+                    return (
+                      <tr key={v.visitorId} className="hover:bg-slate-50">
+                        <td dir="ltr" className="py-2.5 px-3 text-right font-en-display font-bold text-slate-800">
+                          #{v.shortCode}
+                        </td>
+                        <td className="py-2.5 px-3">
+                          {isReturning ? (
+                            <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10.5px] font-extrabold text-sky-800">
+                              عائد
+                            </span>
+                          ) : (
+                            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10.5px] font-extrabold text-emerald-800">
+                              جديد
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-3">
+                          {v.deviceType === 'mobile'
+                            ? '📱 هاتف'
+                            : v.deviceType === 'tablet'
+                              ? '📲 تابلت'
+                              : '💻 كمبيوتر'}{' '}
+                          <span dir="ltr" className="text-[10.5px] text-slate-400">
+                            ({v.screenWidth}×{v.screenHeight})
                           </span>
-                        ) : (
-                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-bold text-slate-600">
-                            {s.mode === 'locked' ? 'نسخة محمية' : s.mode === 'interactive' ? 'تفاعلي' : 'المالك'}
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-2.5 px-3 text-slate-500">
-                        {formatDate(s.updatedAt || s.createdAt)}
-                      </td>
-                    </tr>
-                  ))}
+                        </td>
+                        <td className="py-2.5 px-3 font-extrabold text-emerald-700 tabular-nums">
+                          {formatDuration(v.totalDurationSec)}
+                        </td>
+                        <td className="py-2.5 px-3 tabular-nums text-slate-700">
+                          {v.totalOpens} فتح · {v.sessionCount} جلسة
+                        </td>
+                        <td className="py-2.5 px-3">
+                          {v.calmModeUsed ? (
+                            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10.5px] font-extrabold text-emerald-800">
+                              صعوبات التعلّم
+                            </span>
+                          ) : (
+                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-bold text-slate-600">
+                              {v.mode === 'locked' ? 'نسخة محمية' : v.mode === 'interactive' ? 'تفاعلي' : 'المالك'}
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-3 text-slate-500">
+                          {formatDate(v.lastSeenTs)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[640px] text-right text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 text-slate-500">
+                    <th className="py-2.5 px-3 font-extrabold">المستخدم</th>
+                    <th className="py-2.5 px-3 font-extrabold">نوع الزيارة</th>
+                    <th className="py-2.5 px-3 font-extrabold">الجهاز</th>
+                    <th className="py-2.5 px-3 font-extrabold">الوقت المقضي</th>
+                    <th className="py-2.5 px-3 font-extrabold">مرات الفتح</th>
+                    <th className="py-2.5 px-3 font-extrabold">الوضع</th>
+                    <th className="py-2.5 px-3 font-extrabold">آخر نشاط</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 font-semibold">
+                  {sessions.slice(0, 50).map((s) => {
+                    const visitNo = stats.visitIndexBySession.get(s.id) || 1;
+                    const shortCode = (s.visitorId || s.id)
+                      .replace(/^vis_/, '')
+                      .slice(0, 6)
+                      .toUpperCase();
+                    return (
+                      <tr key={s.id} className="hover:bg-slate-50">
+                        <td dir="ltr" className="py-2.5 px-3 text-right font-en-display font-bold text-slate-800">
+                          #{shortCode}
+                        </td>
+                        <td className="py-2.5 px-3">
+                          {visitNo > 1 ? (
+                            <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10.5px] font-extrabold text-sky-800">
+                              عائد (#{visitNo})
+                            </span>
+                          ) : (
+                            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10.5px] font-extrabold text-emerald-800">
+                              أول زيارة
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-3">
+                          {s.deviceType === 'mobile'
+                            ? '📱 هاتف'
+                            : s.deviceType === 'tablet'
+                              ? '📲 تابلت'
+                              : '💻 كمبيوتر'}
+                        </td>
+                        <td className="py-2.5 px-3 font-extrabold text-emerald-700 tabular-nums">
+                          {formatDuration(s.durationSec)}
+                        </td>
+                        <td className="py-2.5 px-3 tabular-nums text-slate-700">
+                          {s.viewsVisited}
+                        </td>
+                        <td className="py-2.5 px-3">
+                          {s.calmModeUsed ? (
+                            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10.5px] font-extrabold text-emerald-800">
+                              صعوبات التعلّم
+                            </span>
+                          ) : (
+                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-bold text-slate-600">
+                              {s.mode === 'locked' ? 'نسخة محمية' : s.mode === 'interactive' ? 'تفاعلي' : 'المالك'}
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-3 text-slate-500">
+                          {formatDate(s.updatedAt || s.createdAt)}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { BookOpen, CheckCircle2, Heart, MessageCircle, Phone, Sparkles, Star } from 'lucide-react';
 import { ALPHABET, BOOK_IMAGES } from '../../data/alphabet';
 import { LetterIllustration } from '../LetterIllustration';
-import { SocialQrStack, buildWhatsAppUrl } from '../SocialQrCodes';
+import { SocialQrRow, SocialQrStack, buildWhatsAppUrl } from '../SocialQrCodes';
 import type { BookSettings } from './CoverPage';
 
 /* -------------------- PAGE 2: PARENT & TEACHER GUIDE -------------------- */
@@ -462,7 +462,8 @@ export const Part2AnnouncementPage: React.FC<{
 export const BackCoverPage: React.FC<{
   settings: BookSettings;
   totalPages: number;
-}> = ({ settings }) => {
+  showQr?: boolean;
+}> = ({ settings, showQr = true }) => {
   const presenterName = settings.teacherName.trim() || 'Ms. Mai Elshaboury';
   const phone = settings.contactPhone?.trim() || '01022504397';
 
@@ -478,7 +479,13 @@ export const BackCoverPage: React.FC<{
 
       {/* Soft top scrim for crisp text legibility */}
       <div className="pointer-events-none absolute inset-x-0 top-0 h-[56%] bg-gradient-to-b from-white/94 via-white/80 to-transparent" />
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[16%] bg-gradient-to-t from-slate-900/55 via-slate-900/22 to-transparent" />
+      <div
+        className={`pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t ${
+          showQr
+            ? 'h-[25%] from-slate-900/60 via-slate-900/24 to-transparent'
+            : 'h-[16%] from-slate-900/55 via-slate-900/22 to-transparent'
+        }`}
+      />
       <div className="pointer-events-none absolute inset-3.5 rounded-[28px] border-[3px] border-white/70" />
 
       {/* Rewritten Warm Published-Book Back Cover Copy */}
@@ -521,44 +528,57 @@ export const BackCoverPage: React.FC<{
         </div>
       </div>
 
-      {/* Bottom 3D Presenter Credit, Phone/WhatsApp & Series Signature */}
-      <div className="relative z-10 mx-auto mb-7 flex w-[88%] items-center justify-between gap-4 rounded-2xl border border-white/85 bg-white/95 px-6 py-3.5 shadow-lg backdrop-blur-xs" dir="rtl">
-        <div className="text-right">
-          <p className="text-sm font-extrabold text-slate-900">
-            سلسلة نجوم الإنجليزية الصغار
-          </p>
-          <p dir="ltr" className="font-en-kid text-[11px] font-bold text-slate-500 text-right">
-            First Edition · Learning Journey Series
-          </p>
-        </div>
-
-        {/* Clean Clickable Phone & WhatsApp Support Badge */}
-        <a
-          href={buildWhatsAppUrl(phone)}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={`فتح دعم واتس أب مباشرة على ${phone}`}
-          className="flex flex-col items-center rounded-xl border border-emerald-200 bg-emerald-50/95 px-3.5 py-1.5 transition-transform hover:scale-105 hover:bg-emerald-100 cursor-pointer"
-        >
-          <p className="text-[9.5px] font-extrabold text-emerald-800">
-            للتواصل · هاتف / واتس أب
-          </p>
-          <div dir="ltr" className="mt-0.5 flex items-center gap-1.5 text-emerald-700">
-            <Phone className="h-3.5 w-3.5 shrink-0" />
-            <MessageCircle className="h-3.5 w-3.5 shrink-0" />
-            <span className="font-en-display text-base font-bold tracking-wider text-emerald-900">
-              {phone}
-            </span>
+      {/* Bottom Area: Scannable QR Codes + Presenter Credit & WhatsApp */}
+      <div className="relative z-10 mx-auto mb-6 flex w-[90%] flex-col gap-2.5" dir="rtl">
+        {/* Printable Vector QR Codes Card (YouTube, Facebook, WhatsApp) */}
+        {showQr && (
+          <div className="rounded-2xl border border-white/85 bg-white/94 px-3.5 py-2.5 shadow-lg backdrop-blur-xs">
+            <p className="mb-1.5 text-center text-[10.5px] font-extrabold text-slate-700">
+              امسح الكود بكاميرا الهاتف لمتابعة الشروحات والتواصل المباشر معنا
+            </p>
+            <SocialQrRow phone={phone} size={58} />
           </div>
-        </a>
+        )}
 
-        <div dir="ltr" className="text-left">
-          <p className="font-en-kid text-[9.5px] font-extrabold tracking-[0.2em] text-amber-700 uppercase">
-            Presented by
-          </p>
-          <p className="font-en-display text-xl leading-tight font-bold text-[#9F1239]">
-            {presenterName}
-          </p>
+        {/* 3D Presenter Credit, Phone/WhatsApp & Series Signature */}
+        <div className="flex items-center justify-between gap-4 rounded-2xl border border-white/85 bg-white/95 px-6 py-3 shadow-lg backdrop-blur-xs">
+          <div className="text-right">
+            <p className="text-sm font-extrabold text-slate-900">
+              سلسلة نجوم الإنجليزية الصغار
+            </p>
+            <p dir="ltr" className="font-en-kid text-[11px] font-bold text-slate-500 text-right">
+              First Edition · Learning Journey Series
+            </p>
+          </div>
+
+          {/* Clean Clickable Phone & WhatsApp Support Badge */}
+          <a
+            href={buildWhatsAppUrl(phone)}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`فتح دعم واتس أب مباشرة على ${phone}`}
+            className="flex flex-col items-center rounded-xl border border-emerald-200 bg-emerald-50/95 px-3.5 py-1.5 transition-transform hover:scale-105 hover:bg-emerald-100 cursor-pointer"
+          >
+            <p className="text-[9.5px] font-extrabold text-emerald-800">
+              للتواصل · هاتف / واتس أب
+            </p>
+            <div dir="ltr" className="mt-0.5 flex items-center gap-1.5 text-emerald-700">
+              <Phone className="h-3.5 w-3.5 shrink-0" />
+              <MessageCircle className="h-3.5 w-3.5 shrink-0" />
+              <span className="font-en-display text-base font-bold tracking-wider text-emerald-900">
+                {phone}
+              </span>
+            </div>
+          </a>
+
+          <div dir="ltr" className="text-left">
+            <p className="font-en-kid text-[9.5px] font-extrabold tracking-[0.2em] text-amber-700 uppercase">
+              Presented by
+            </p>
+            <p className="font-en-display text-xl leading-tight font-bold text-[#9F1239]">
+              {presenterName}
+            </p>
+          </div>
         </div>
       </div>
     </div>

@@ -340,7 +340,7 @@ export const InteractiveBookFlipbook: React.FC<InteractiveBookFlipbookProps> = (
       case 'part2-eg':
         return <EgyptianPart2Page pageNumber={page.pageNumber} totalPages={totalPages} settings={settings} isPrint={false} />;
       case 'back-cover':
-        return <BackCoverPage settings={settings} totalPages={totalPages} />;
+        return <BackCoverPage settings={settings} totalPages={totalPages} showQr={false} />;
     }
   };
 
