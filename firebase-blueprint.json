@@ -149,7 +149,7 @@
     },
     "License": {
       "title": "Single-Device Book License",
-      "description": "Unique high-entropy license code created by the owner and atomically bound to a single device/browser on first activation so a copy cannot be shared with a second device.",
+      "description": "Unique high-entropy license code created by the owner and atomically bound to a single device/browser with accurate deduplicated rejection counters, revoked-attempt counters, and primary hardware signature.",
       "type": "object",
       "properties": {
         "code": {
@@ -181,14 +181,63 @@
           "enum": ["mobile", "tablet", "desktop"],
           "description": "Device class where the license was activated."
         },
-        "lastBrowser": {
+        "primaryOs": {
           "type": "string",
           "maxLength": 40,
-          "description": "Short browser family label (e.g. Chrome, Safari, Edge)."
+          "description": "OS label of the authorized primary device."
+        },
+        "primaryScreen": {
+          "type": "string",
+          "maxLength": 24,
+          "description": "Screen resolution of the authorized primary device."
+        },
+        "primaryDisplayMode": {
+          "type": "string",
+          "enum": ["browser", "standalone"],
+          "description": "Display mode of the primary device (browser tab or installed PWA)."
+        },
+        "primaryHardwareSig": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Non-PII hardware signature hash used to distinguish same-device browser switches from different physical devices."
+        },
+        "lastBrowser": {
+          "type": "string",
+          "maxLength": 48,
+          "description": "Short browser family/version label (e.g. Chrome 131, WhatsApp)."
+        },
+        "totalOpens": {
+          "type": "number",
+          "description": "Total authorized open events (0-50000)."
         },
         "blockedAttempts": {
           "type": "number",
-          "description": "Count of blocked open attempts from other devices/browsers (0-5000)."
+          "description": "Count of blocked open attempts from other devices/browsers (0-10000)."
+        },
+        "uniqueBlockedDevices": {
+          "type": "number",
+          "description": "Count of distinct unauthorized browsers/devices rejected (0-1000)."
+        },
+        "revokedAttempts": {
+          "type": "number",
+          "description": "Count of attempts made while the code is revoked (0-10000)."
+        },
+        "lastBlockedBrowser": {
+          "type": "string",
+          "maxLength": 48,
+          "description": "Browser label of the latest blocked attempt."
+        },
+        "lastBlockedOs": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "OS label of the latest blocked attempt."
+        },
+        "lastBlockedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest blocked attempt."
         },
         "createdAt": {
           "type": "string",
@@ -215,7 +264,7 @@
     },
     "LicenseDevice": {
       "title": "License Device / Browser Record",
-      "description": "Privacy-safe record of each distinct browser or device that opened or attempted to open a specific license code.",
+      "description": "Privacy-safe fingerprint record of each distinct browser or device that opened or attempted to open a specific license code.",
       "type": "object",
       "properties": {
         "deviceId": {
@@ -230,19 +279,50 @@
           "enum": ["mobile", "tablet", "desktop"],
           "description": "Viewport device class."
         },
-        "browserName": {
+        "osName": {
           "type": "string",
           "maxLength": 40,
-          "description": "Detected browser label (Chrome, Safari, Firefox, Edge, Samsung, Other)."
+          "description": "Detected operating system and major version."
+        },
+        "browserName": {
+          "type": "string",
+          "maxLength": 48,
+          "description": "Detected browser name, version, or WebView label."
+        },
+        "inAppBrowser": {
+          "type": "boolean",
+          "description": "True if opened inside WhatsApp, Facebook, Instagram, or Telegram in-app browser."
+        },
+        "displayMode": {
+          "type": "string",
+          "enum": ["browser", "standalone"],
+          "description": "Regular browser tab or installed fullscreen PWA."
+        },
+        "screenLabel": {
+          "type": "string",
+          "maxLength": 24,
+          "description": "Screen dimensions such as 390x844."
+        },
+        "hardwareSig": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Non-PII hardware signature hash for same-device comparison."
         },
         "status": {
           "type": "string",
           "enum": ["primary", "blocked"],
-          "description": "Whether this device holds the license or was blocked as a second device/browser."
+          "description": "Whether this device holds the license or was blocked."
+        },
+        "blockReason": {
+          "type": "string",
+          "enum": ["none", "device_mismatch", "revoked"],
+          "description": "Reason for latest rejection, or none if authorized."
         },
         "openCount": {
           "type": "number",
-          "description": "Number of times this browser/device opened or tried this code."
+          "description": "Number of deduplicated opens or attempts from this browser/device."
         },
         "firstSeenAt": {
           "type": "string",
@@ -264,6 +344,86 @@
         "firstSeenAt",
         "lastSeenAt"
       ]
+    },
+    "LicenseEvent": {
+      "title": "License Audit Event",
+      "description": "Immutable chronological event log of license activations, opens, rejections, and owner actions.",
+      "type": "object",
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique event ID matching the document ID."
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "activated",
+            "opened",
+            "blocked_device",
+            "blocked_revoked",
+            "admin_reset",
+            "admin_revoked",
+            "admin_restored"
+          ],
+          "description": "Audit event action type."
+        },
+        "deviceId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Device token involved or owner marker."
+        },
+        "deviceType": {
+          "type": "string",
+          "enum": ["mobile", "tablet", "desktop"],
+          "description": "Device class."
+        },
+        "osName": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Operating system label."
+        },
+        "browserName": {
+          "type": "string",
+          "maxLength": 48,
+          "description": "Browser or WebView label."
+        },
+        "inAppBrowser": {
+          "type": "boolean",
+          "description": "True if triggered from an in-app browser."
+        },
+        "displayMode": {
+          "type": "string",
+          "enum": ["browser", "standalone"],
+          "description": "Browser tab vs installed PWA."
+        },
+        "screenLabel": {
+          "type": "string",
+          "maxLength": 24,
+          "description": "Screen resolution label."
+        },
+        "hardwareSig": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Non-PII hardware signature hash."
+        },
+        "sameHardware": {
+          "type": "boolean",
+          "description": "Whether the blocked event shares the same hardware signature as the primary device."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the event."
+        }
+      },
+      "required": ["eventId", "action", "deviceId", "createdAt"]
     }
   },
   "firestore": {
@@ -281,11 +441,15 @@
     },
     "/licenses/{code}": {
       "schema": { "$ref": "#/entities/License" },
-      "description": "Owner-issued single-device license codes (admin CRUD & list; public exact-ID get for high-entropy LS-XXXX-XXXX codes, one-time atomic device binding, and blocked attempt counter)."
+      "description": "Owner-issued single-device license codes (admin CRUD & list; public exact-ID get for high-entropy LS-XXXX-XXXX codes, one-time atomic device binding, and accurate rejection/open counters)."
     },
     "/licenses/{code}/devices/{deviceId}": {
       "schema": { "$ref": "#/entities/LicenseDevice" },
-      "description": "Per-browser/device audit subcollection showing whether a license was opened on multiple browsers/devices (admin-only list & delete)."
+      "description": "Per-browser/device audit subcollection showing rich device fingerprints, hardware match clues, and deduplicated open/attempt counts (admin-only list & delete)."
+    },
+    "/licenses/{code}/events/{eventId}": {
+      "schema": { "$ref": "#/entities/LicenseEvent" },
+      "description": "Immutable chronological forensic event log for every license activation, open, rejection, and owner action (admin-only list & delete)."
     }
   }
 }

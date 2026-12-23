@@ -75,6 +75,7 @@ import {
 } from '../../utils/analytics';
 import {
   activateOrVerifyLicense,
+  detectInAppBrowser,
   getSavedLicenseCode,
   isValidLicenseCodeFormat,
   normalizeLicenseCode,
@@ -221,11 +222,15 @@ export const InteractiveBookStudio: React.FC<InteractiveBookStudioProps> = ({
   );
   const [licenseError, setLicenseError] = useState<string | null>(null);
   const [licenseSubmitting, setLicenseSubmitting] = useState(false);
+  const inAppInfo = useMemo(() => detectInAppBrowser(), []);
+  const [dismissedInAppWarning, setDismissedInAppWarning] = useState(false);
+  const [copiedCurrentLink, setCopiedCurrentLink] = useState(false);
+  const lastAutoCheckKeyRef = useRef<string>('');
 
   const mapLicenseErrorAr = (reason: LicenseFailReason): string => {
     switch (reason) {
       case 'bound_other_device':
-        return 'هذه النسخة مُفعّلة بالفعل على جهاز آخر ولا يمكن استخدامها أو مشاركتها مع جهاز ثانٍ.';
+        return 'هذه النسخة مُفعّلة بالفعل على جهاز أو متصفح آخر. إذا كنت فتحتها سابقاً داخل واتس أب/فيسبوك فافتحها من نفس المتصفح، أو تواصل مع المعلّمة لفك الارتباط.';
       case 'revoked':
         return 'تم إيقاف هذه النسخة من قِبل المعلّمة، يرجى التواصل للدعم.';
       case 'not_found':
@@ -244,6 +249,18 @@ export const InteractiveBookStudio: React.FC<InteractiveBookStudioProps> = ({
       setLicenseVerified(true);
       return;
     }
+
+    // Hold auto-lock when opened inside WhatsApp/Facebook/Instagram WebView
+    // so buyers don't accidentally burn their single-device lock on a temporary browser!
+    if (inAppInfo.inApp && !dismissedInAppWarning) {
+      setLicenseChecking(false);
+      setLicenseVerified(false);
+      return;
+    }
+
+    const checkKey = `${licenseParam.trim().toUpperCase()}|${dismissedInAppWarning ? '1' : '0'}`;
+    if (lastAutoCheckKeyRef.current === checkKey) return;
+    lastAutoCheckKeyRef.current = checkKey;
 
     let cancelled = false;
     const runInitialCheck = async () => {
@@ -285,7 +302,7 @@ export const InteractiveBookStudio: React.FC<InteractiveBookStudioProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [requiresSingleDeviceLicense, licenseParam]);
+  }, [requiresSingleDeviceLicense, licenseParam, inAppInfo.inApp, dismissedInAppWarning]);
 
   const effectiveLocked = lockedMode || previewLocked;
   const presenterName = settings.teacherName.trim() || 'Ms. Mai Elshaboury';
@@ -558,6 +575,37 @@ export const InteractiveBookStudio: React.FC<InteractiveBookStudioProps> = ({
               <div className="h-8 w-8 animate-spin rounded-full border-4 border-sky-200 border-t-sky-600" />
               <span>جارٍ التحقق من ملكية هذه النسخة...</span>
             </div>
+          ) : inAppInfo.inApp && !dismissedInAppWarning ? (
+            <div className="mt-5 space-y-3 rounded-2xl border-2 border-amber-300 bg-amber-50 p-4 text-right">
+              <p className="text-sm font-extrabold text-amber-950">
+                تنبيه مهم قبل التفعيل ({inAppInfo.name})
+              </p>
+              <p className="text-xs font-bold leading-relaxed text-amber-900">
+                أنت تفتح الرابط الآن من داخل متصفح تطبيق <strong>{inAppInfo.name}</strong> المؤقت. حتى لا تُقفل نسختك عليه ثم تُرفض عند فتحها من Chrome أو Safari: اضغط النقاط <strong>⋮</strong> بالأعلى واختر <strong>«فتح في المتصفح»</strong>.
+              </p>
+              <button
+                type="button"
+                onClick={() =>
+                  void copyTextSafe(window.location.href, () => {
+                    setCopiedCurrentLink(true);
+                    window.setTimeout(() => setCopiedCurrentLink(false), 2000);
+                  })
+                }
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-sky-600 py-2.5 text-xs font-extrabold text-white hover:bg-sky-700 cursor-pointer"
+              >
+                {copiedCurrentLink ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                <span>
+                  {copiedCurrentLink ? 'تم نسخ الرابط — الصقه في Chrome أو Safari!' : 'نسخ الرابط لفتحه في المتصفح الأساسي'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setDismissedInAppWarning(true)}
+                className="w-full rounded-xl border border-amber-300 bg-white py-2 text-[11px] font-extrabold text-amber-950 hover:bg-amber-100 cursor-pointer"
+              >
+                متابعة التفعيل داخل هذا المتصفح على أي حال
+              </button>
+            </div>
           ) : (
             <form onSubmit={handleActivateSubmit} className="mt-5 space-y-3 text-right">
               <div>
@@ -594,7 +642,7 @@ export const InteractiveBookStudio: React.FC<InteractiveBookStudioProps> = ({
               </button>
 
               <p className="text-center text-[10.5px] font-semibold leading-relaxed text-slate-400">
-                بمجرد التفعيل يُربط الكود بهذا الجهاز فقط ولا يمكن استخدامه أو إرساله لجهاز آخر.
+                بمجرد التفعيل يُربط الكود بهذا الجهاز والمتصفح فقط ولا يمكن استخدامه أو إرساله لجهاز آخر.
               </p>
             </form>
           )}
@@ -906,8 +954,12 @@ export const InteractiveBookStudio: React.FC<InteractiveBookStudioProps> = ({
         </div>
       </header>
 
-      {/* Scrollable Stage */}
-      <div className="relative z-10 flex-1 overflow-y-auto pb-10 print:overflow-visible print:pb-0">
+      {/* Scrollable Stage (locks to exact remaining viewport height in Book mode so full A4 page fits cleanly!) */}
+      <div
+        className={`relative z-10 flex-1 min-h-0 print:overflow-visible print:pb-0 ${
+          view === 'book' ? 'flex flex-col overflow-hidden pb-0' : 'overflow-y-auto pb-10'
+        }`}
+      >
         {/* ---------- VIEW 0: INTERACTIVE FRONT COVER WITH SWIPE/TAP TO OPEN ---------- */}
         {view === 'cover' && (() => {
           const triggerOpenBook = () => {
@@ -1529,7 +1581,7 @@ export const InteractiveBookStudio: React.FC<InteractiveBookStudioProps> = ({
       </div>
 
       {/* Persistent Read-Only Rights & Direct Support Footer in Protected Mode */}
-      {effectiveLocked && (
+      {effectiveLocked && view !== 'book' && (
         <footer className="pb-safe no-print relative z-20 flex shrink-0 flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t border-slate-200 bg-white/95 px-4 py-2 text-center text-[11px] font-bold text-slate-500">
           <span>
             جميع الحقوق محفوظة ©{' '}

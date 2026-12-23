@@ -12,6 +12,14 @@ service cloud.firestore {
       return id is string && id.size() >= 4 && id.size() <= 80 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidDeviceId(id) {
+      return id is string && id.size() >= 8 && id.size() <= 80 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidHardwareSig(sig) {
+      return sig is string && sig.size() >= 4 && sig.size() <= 40 && sig.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
     function isValidLicenseCode(code) {
       return code is string && code.size() == 12 && code.matches('^LS-[A-Z2-9]{4}-[A-Z2-9]{4}$');
     }
@@ -78,20 +86,33 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
-    // Validation Blueprint: License (single-device copy lock + attempt counter)
+    // Validation Blueprint: License (single-device copy lock + forensic counters)
     function isValidLicense(data) {
       return data.keys().hasAll(['code', 'status', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
           'code', 'status', 'buyerLabel', 'boundDeviceId', 'deviceType',
-          'lastBrowser', 'blockedAttempts', 'createdAt', 'activatedAt', 'lastSeenAt', 'updatedAt'
+          'primaryOs', 'primaryScreen', 'primaryDisplayMode', 'primaryHardwareSig',
+          'lastBrowser', 'totalOpens', 'blockedAttempts', 'uniqueBlockedDevices',
+          'revokedAttempts', 'lastBlockedBrowser', 'lastBlockedOs', 'lastBlockedAt',
+          'createdAt', 'activatedAt', 'lastSeenAt', 'updatedAt'
         ])
         && isValidLicenseCode(data.code)
         && data.status in ['unused', 'active', 'revoked']
         && (!('buyerLabel' in data) || (data.buyerLabel is string && data.buyerLabel.size() <= 80))
-        && (!('boundDeviceId' in data) || (data.boundDeviceId is string && data.boundDeviceId.size() >= 8 && data.boundDeviceId.size() <= 80 && data.boundDeviceId.matches('^[a-zA-Z0-9_\\-]+$')))
+        && (!('boundDeviceId' in data) || isValidDeviceId(data.boundDeviceId))
         && (!('deviceType' in data) || data.deviceType in ['mobile', 'tablet', 'desktop'])
-        && (!('lastBrowser' in data) || (data.lastBrowser is string && data.lastBrowser.size() <= 40))
-        && (!('blockedAttempts' in data) || (data.blockedAttempts is int && data.blockedAttempts >= 0 && data.blockedAttempts <= 5000))
+        && (!('primaryOs' in data) || (data.primaryOs is string && data.primaryOs.size() <= 40))
+        && (!('primaryScreen' in data) || (data.primaryScreen is string && data.primaryScreen.size() <= 24))
+        && (!('primaryDisplayMode' in data) || data.primaryDisplayMode in ['browser', 'standalone'])
+        && (!('primaryHardwareSig' in data) || isValidHardwareSig(data.primaryHardwareSig))
+        && (!('lastBrowser' in data) || (data.lastBrowser is string && data.lastBrowser.size() <= 48))
+        && (!('totalOpens' in data) || (data.totalOpens is int && data.totalOpens >= 0 && data.totalOpens <= 50000))
+        && (!('blockedAttempts' in data) || (data.blockedAttempts is int && data.blockedAttempts >= 0 && data.blockedAttempts <= 10000))
+        && (!('uniqueBlockedDevices' in data) || (data.uniqueBlockedDevices is int && data.uniqueBlockedDevices >= 0 && data.uniqueBlockedDevices <= 1000))
+        && (!('revokedAttempts' in data) || (data.revokedAttempts is int && data.revokedAttempts >= 0 && data.revokedAttempts <= 10000))
+        && (!('lastBlockedBrowser' in data) || (data.lastBlockedBrowser is string && data.lastBlockedBrowser.size() <= 48))
+        && (!('lastBlockedOs' in data) || (data.lastBlockedOs is string && data.lastBlockedOs.size() <= 40))
+        && (!('lastBlockedAt' in data) || data.lastBlockedAt is timestamp)
         && (!('activatedAt' in data) || data.activatedAt is timestamp)
         && (!('lastSeenAt' in data) || data.lastSeenAt is timestamp)
         && data.createdAt is timestamp
@@ -104,15 +125,47 @@ service cloud.firestore {
           'deviceId', 'deviceType', 'browserName', 'status', 'openCount', 'firstSeenAt', 'lastSeenAt'
         ])
         && data.keys().hasOnly([
-          'deviceId', 'deviceType', 'browserName', 'status', 'openCount', 'firstSeenAt', 'lastSeenAt'
+          'deviceId', 'deviceType', 'osName', 'browserName', 'inAppBrowser',
+          'displayMode', 'screenLabel', 'hardwareSig', 'status', 'blockReason',
+          'openCount', 'firstSeenAt', 'lastSeenAt'
         ])
-        && data.deviceId is string && data.deviceId.size() >= 8 && data.deviceId.size() <= 80 && data.deviceId.matches('^[a-zA-Z0-9_\\-]+$')
+        && isValidDeviceId(data.deviceId)
         && data.deviceType in ['mobile', 'tablet', 'desktop']
-        && data.browserName is string && data.browserName.size() >= 1 && data.browserName.size() <= 40
+        && (!('osName' in data) || (data.osName is string && data.osName.size() <= 40))
+        && data.browserName is string && data.browserName.size() >= 1 && data.browserName.size() <= 48
+        && (!('inAppBrowser' in data) || data.inAppBrowser is bool)
+        && (!('displayMode' in data) || data.displayMode in ['browser', 'standalone'])
+        && (!('screenLabel' in data) || (data.screenLabel is string && data.screenLabel.size() <= 24))
+        && (!('hardwareSig' in data) || isValidHardwareSig(data.hardwareSig))
         && data.status in ['primary', 'blocked']
+        && (!('blockReason' in data) || data.blockReason in ['none', 'device_mismatch', 'revoked'])
         && data.openCount is int && data.openCount >= 1 && data.openCount <= 10000
         && data.firstSeenAt is timestamp
         && data.lastSeenAt is timestamp;
+    }
+
+    // Validation Blueprint: LicenseEvent subcollection (immutable forensic timeline)
+    function isValidLicenseEvent(data) {
+      return data.keys().hasAll(['eventId', 'action', 'deviceId', 'createdAt'])
+        && data.keys().hasOnly([
+          'eventId', 'action', 'deviceId', 'deviceType', 'osName', 'browserName',
+          'inAppBrowser', 'displayMode', 'screenLabel', 'hardwareSig', 'sameHardware', 'createdAt'
+        ])
+        && isValidId(data.eventId)
+        && data.action in [
+          'activated', 'opened', 'blocked_device', 'blocked_revoked',
+          'admin_reset', 'admin_revoked', 'admin_restored'
+        ]
+        && isValidId(data.deviceId)
+        && (!('deviceType' in data) || data.deviceType in ['mobile', 'tablet', 'desktop'])
+        && (!('osName' in data) || (data.osName is string && data.osName.size() <= 40))
+        && (!('browserName' in data) || (data.browserName is string && data.browserName.size() <= 48))
+        && (!('inAppBrowser' in data) || data.inAppBrowser is bool)
+        && (!('displayMode' in data) || data.displayMode in ['browser', 'standalone'])
+        && (!('screenLabel' in data) || (data.screenLabel is string && data.screenLabel.size() <= 24))
+        && (!('hardwareSig' in data) || isValidHardwareSig(data.hardwareSig))
+        && (!('sameHardware' in data) || data.sameHardware is bool)
+        && data.createdAt is timestamp;
     }
 
     // Anonymous visitor sessions (strictly validated writes; admin-only reads & deletes)
@@ -157,7 +210,7 @@ service cloud.firestore {
       allow delete: if isValidId(feedbackId) && isAdmin();
     }
 
-    // Single-device licenses (owner CRUD + list; atomic single-device bind + attempt tracking)
+    // Single-device licenses (owner CRUD + list; atomic single-device bind + forensic counters)
     match /licenses/{code} {
       allow get: if isValidLicenseCode(code) || isAdmin();
       allow list: if isAdmin();
@@ -169,9 +222,17 @@ service cloud.firestore {
         && incoming().status == 'unused'
         && !('boundDeviceId' in incoming())
         && !('deviceType' in incoming())
+        && !('primaryOs' in incoming())
+        && !('primaryScreen' in incoming())
+        && !('primaryDisplayMode' in incoming())
+        && !('primaryHardwareSig' in incoming())
         && !('activatedAt' in incoming())
         && !('lastSeenAt' in incoming())
+        && !('lastBlockedAt' in incoming())
+        && (!('totalOpens' in incoming()) || incoming().totalOpens == 0)
         && (!('blockedAttempts' in incoming()) || incoming().blockedAttempts == 0)
+        && (!('uniqueBlockedDevices' in incoming()) || incoming().uniqueBlockedDevices == 0)
+        && (!('revokedAttempts' in incoming()) || incoming().revokedAttempts == 0)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
@@ -181,12 +242,15 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          // Tier 1: Owner admin can revoke, reset device binding, or update non-PII label
+          // Tier 1: Owner admin can revoke, reset device binding, or update non-PII fields
           (
             isAdmin()
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'status', 'buyerLabel', 'boundDeviceId', 'deviceType',
-              'lastBrowser', 'blockedAttempts', 'activatedAt', 'lastSeenAt', 'updatedAt'
+              'primaryOs', 'primaryScreen', 'primaryDisplayMode', 'primaryHardwareSig',
+              'lastBrowser', 'totalOpens', 'blockedAttempts', 'uniqueBlockedDevices',
+              'revokedAttempts', 'lastBlockedBrowser', 'lastBlockedOs', 'lastBlockedAt',
+              'activatedAt', 'lastSeenAt', 'updatedAt'
             ])
           )
           ||
@@ -198,19 +262,30 @@ service cloud.firestore {
             && ('boundDeviceId' in incoming())
             && ('deviceType' in incoming())
             && incoming().activatedAt == request.time
+            && incoming().lastSeenAt == request.time
+            && (!('totalOpens' in incoming()) || incoming().totalOpens == 1)
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'status', 'boundDeviceId', 'deviceType', 'lastBrowser', 'activatedAt', 'lastSeenAt', 'updatedAt'
+              'status', 'boundDeviceId', 'deviceType',
+              'primaryOs', 'primaryScreen', 'primaryDisplayMode', 'primaryHardwareSig',
+              'lastBrowser', 'totalOpens', 'activatedAt', 'lastSeenAt', 'updatedAt'
             ])
           )
           ||
-          // Tier 2B: Same authorized device refreshing lastSeenAt / browser label
+          // Tier 2B: Same authorized device refreshing lastSeenAt / browser label / +1 totalOpens
           (
             existing().status == 'active'
             && incoming().status == 'active'
             && incoming().boundDeviceId == existing().boundDeviceId
             && incoming().lastSeenAt == request.time
+            && (!('primaryHardwareSig' in existing()) || incoming().primaryHardwareSig == existing().primaryHardwareSig)
+            && (
+              !('totalOpens' in incoming())
+              || (!('totalOpens' in existing()) && incoming().totalOpens == 1)
+              || (('totalOpens' in existing()) && (incoming().totalOpens == existing().totalOpens || incoming().totalOpens == existing().totalOpens + 1))
+            )
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'lastBrowser', 'lastSeenAt', 'updatedAt'
+              'lastBrowser', 'primaryDisplayMode', 'primaryOs', 'primaryScreen',
+              'primaryHardwareSig', 'totalOpens', 'lastSeenAt', 'updatedAt'
             ])
           )
           ||
@@ -223,21 +298,45 @@ service cloud.firestore {
               (!('blockedAttempts' in existing()) && incoming().blockedAttempts == 1)
               || (('blockedAttempts' in existing()) && incoming().blockedAttempts == existing().blockedAttempts + 1)
             )
+            && (
+              !('uniqueBlockedDevices' in incoming())
+              || (!('uniqueBlockedDevices' in existing()) && incoming().uniqueBlockedDevices == 1)
+              || (('uniqueBlockedDevices' in existing()) && (
+                incoming().uniqueBlockedDevices == existing().uniqueBlockedDevices
+                || incoming().uniqueBlockedDevices == existing().uniqueBlockedDevices + 1
+              ))
+            )
+            && (!('lastBlockedAt' in incoming()) || incoming().lastBlockedAt == request.time)
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'blockedAttempts', 'updatedAt'
+              'blockedAttempts', 'uniqueBlockedDevices',
+              'lastBlockedBrowser', 'lastBlockedOs', 'lastBlockedAt', 'updatedAt'
+            ])
+          )
+          ||
+          // Tier 2D: Attempt logged against a REVOKED code (+1 revokedAttempts)
+          (
+            existing().status == 'revoked'
+            && incoming().status == 'revoked'
+            && (
+              (!('revokedAttempts' in existing()) && incoming().revokedAttempts == 1)
+              || (('revokedAttempts' in existing()) && incoming().revokedAttempts == existing().revokedAttempts + 1)
+            )
+            && (!('lastBlockedAt' in incoming()) || incoming().lastBlockedAt == request.time)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'revokedAttempts', 'lastBlockedBrowser', 'lastBlockedOs', 'lastBlockedAt', 'updatedAt'
             ])
           )
         );
 
       allow delete: if isValidLicenseCode(code) && isAdmin();
 
-      // Subcollection recording every distinct browser/device that opened or attempted this license
+      // Subcollection recording every distinct browser/device fingerprint
       match /devices/{deviceId} {
-        allow get: if isValidLicenseCode(code) && isValidId(deviceId);
+        allow get: if isValidLicenseCode(code) && isValidDeviceId(deviceId);
         allow list: if isAdmin();
 
         allow create: if isValidLicenseCode(code)
-          && isValidId(deviceId)
+          && isValidDeviceId(deviceId)
           && isValidLicenseDevice(incoming())
           && incoming().deviceId == deviceId
           && incoming().openCount == 1
@@ -246,25 +345,51 @@ service cloud.firestore {
           && existsAfter(/databases/$(database)/documents/licenses/$(code))
           && (
             (incoming().status == 'primary' && getAfter(/databases/$(database)/documents/licenses/$(code)).data.boundDeviceId == deviceId)
+            || (incoming().status == 'blocked' && getAfter(/databases/$(database)/documents/licenses/$(code)).data.status == 'revoked')
             || (incoming().status == 'blocked' && getAfter(/databases/$(database)/documents/licenses/$(code)).data.boundDeviceId != deviceId)
           );
 
         allow update: if isValidLicenseCode(code)
-          && isValidId(deviceId)
+          && isValidDeviceId(deviceId)
           && isValidLicenseDevice(incoming())
           && incoming().deviceId == existing().deviceId
           && incoming().firstSeenAt == existing().firstSeenAt
           && incoming().lastSeenAt == request.time
           && incoming().openCount == existing().openCount + 1
           && incoming().diff(existing()).affectedKeys().hasOnly([
-            'openCount', 'browserName', 'deviceType', 'status', 'lastSeenAt'
+            'openCount', 'osName', 'browserName', 'inAppBrowser',
+            'displayMode', 'screenLabel', 'hardwareSig', 'deviceType',
+            'status', 'blockReason', 'lastSeenAt'
           ])
           && (
-            (incoming().status == 'primary' && get(/databases/$(database)/documents/licenses/$(code)).data.boundDeviceId == deviceId)
+            (incoming().status == 'primary' && get(/databases/$(database)/documents/licenses/$(code)).data.boundDeviceId == deviceId && get(/databases/$(database)/documents/licenses/$(code)).data.status == 'active')
+            || (incoming().status == 'blocked' && get(/databases/$(database)/documents/licenses/$(code)).data.status == 'revoked')
             || (incoming().status == 'blocked' && get(/databases/$(database)/documents/licenses/$(code)).data.boundDeviceId != deviceId)
           );
 
-        allow delete: if isValidLicenseCode(code) && isValidId(deviceId) && isAdmin();
+        allow delete: if isValidLicenseCode(code) && isValidDeviceId(deviceId) && isAdmin();
+      }
+
+      // Immutable forensic event timeline for every license activation, open, rejection, and admin action
+      match /events/{eventId} {
+        allow get: if isValidLicenseCode(code) && isValidId(eventId) && isAdmin();
+        allow list: if isAdmin();
+
+        allow create: if isValidLicenseCode(code)
+          && isValidId(eventId)
+          && isValidLicenseEvent(incoming())
+          && incoming().eventId == eventId
+          && incoming().createdAt == request.time
+          && existsAfter(/databases/$(database)/documents/licenses/$(code))
+          && (
+            (incoming().action in ['admin_reset', 'admin_revoked', 'admin_restored'] && isAdmin())
+            || (incoming().action in ['activated', 'opened'] && getAfter(/databases/$(database)/documents/licenses/$(code)).data.status == 'active' && getAfter(/databases/$(database)/documents/licenses/$(code)).data.boundDeviceId == incoming().deviceId)
+            || (incoming().action == 'blocked_device' && getAfter(/databases/$(database)/documents/licenses/$(code)).data.status == 'active' && getAfter(/databases/$(database)/documents/licenses/$(code)).data.boundDeviceId != incoming().deviceId)
+            || (incoming().action == 'blocked_revoked' && getAfter(/databases/$(database)/documents/licenses/$(code)).data.status == 'revoked')
+          );
+
+        allow update: if false;
+        allow delete: if isValidLicenseCode(code) && isValidId(eventId) && isAdmin();
       }
     }
 
