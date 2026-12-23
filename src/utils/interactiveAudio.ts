@@ -1,6 +1,6 @@
 export type ActivityKey = 'learn' | 'trace' | 'color' | 'hunt' | 'quiz';
 export type CharacterVoiceId = 'girl' | 'child' | 'owl' | 'hero';
-export type SpeakMode = 'both' | 'letter' | 'word';
+export type SpeakMode = 'both' | 'letter' | 'phonics' | 'word';
 
 export type LetterProgress = Partial<Record<ActivityKey, boolean>>;
 
@@ -11,7 +11,7 @@ export interface InteractiveProgressData {
   volume: number; // 0 to 1 (default 1 = loud & clear)
   characterVoice: CharacterVoiceId;
   useNaturalVoice: boolean; // uses /api/tts HD character voices with instant cache + Web Speech fallback
-  speakMode: SpeakMode; // 'both' (letter + word), 'letter' (letter only), 'word' (word only)
+  speakMode: SpeakMode; // 'both' (letter + word), 'letter' (letter name), 'phonics' (letter sound), 'word' (word only)
   gamesPlayed: number;
   bestQuizStreak: number;
 }
@@ -36,8 +36,8 @@ export const CHARACTER_VOICES: CharacterVoiceMeta[] = [
     emoji: '👧',
     color: '#E11D48',
     softBg: '#FFF1F2',
-    pitch: 1.2,
-    rate: 0.9,
+    pitch: 1.08,
+    rate: 0.88,
     preferGender: 'female',
   },
   {
@@ -47,8 +47,8 @@ export const CHARACTER_VOICES: CharacterVoiceMeta[] = [
     emoji: '🧒',
     color: '#0284C7',
     softBg: '#F0F9FF',
-    pitch: 1.32,
-    rate: 0.93,
+    pitch: 1.18,
+    rate: 0.9,
     preferGender: 'female',
   },
   {
@@ -58,22 +58,69 @@ export const CHARACTER_VOICES: CharacterVoiceMeta[] = [
     emoji: '🦉',
     color: '#7C3AED',
     softBg: '#F5F3FF',
-    pitch: 0.82,
-    rate: 0.78,
+    pitch: 0.9,
+    rate: 0.76,
     preferGender: 'male',
   },
   {
     id: 'hero',
     nameAr: 'الكابتن نجم',
-    roleAr: 'صوت حماسي قوي ومرتفع',
+    roleAr: 'صوت واضح وحماسي',
     emoji: '🦸',
     color: '#059669',
     softBg: '#ECFDF5',
     pitch: 0.98,
-    rate: 0.92,
+    rate: 0.88,
     preferGender: 'male',
   },
 ];
+
+/**
+ * Accurate English Phonics pronunciation map for every letter A–Z.
+ *
+ * IMPORTANT: Browser Web Speech TTS mispronounces fake phonetic spellings like
+ * "kuh", "buh", "fff", "sss", "mmm" (often spelling them out as "F-F-F" or saying
+ * gibberish). Instead, we pair each letter with a crisp, real English anchor word
+ * that genuinely starts with (or clearly demonstrates) its primary phonics sound,
+ * spoken ONCE cleanly with zero awkward repetition.
+ */
+export interface LetterPhonicsInfo {
+  soundLabelAr: string; // Short Arabic sound cue shown to kids (e.g., "كْـ")
+  explainAr: string; // Concise Arabic phonics explanation
+  exampleWord: string; // Real English word that accurately demonstrates the primary sound
+  speakCue: string; // Clean non-repetitive phrase for isolated phonics listening
+  speakWithWord: string; // Clear letter + real sound anchor word ("C, as in cat")
+  ipa: string;
+}
+
+export const LETTER_PHONICS_MAP: Record<string, LetterPhonicsInfo> = {
+  A: { soundLabelAr: 'آ / أَ', explainAr: 'صوت حرف A القصير مفتوح مثل بداية كلمة Apple', exampleWord: 'Apple', speakCue: 'Apple', speakWithWord: 'A, as in apple', ipa: '/æ/' },
+  B: { soundLabelAr: 'بْـ', explainAr: 'صوت حرف B مثل بداية كلمة Ball', exampleWord: 'Ball', speakCue: 'Ball', speakWithWord: 'B, as in ball', ipa: '/b/' },
+  C: { soundLabelAr: 'كْـ', explainAr: 'صوت حرف C الأساسي يُنطق (ك) مثل بداية Cat', exampleWord: 'Cat', speakCue: 'Cat', speakWithWord: 'C, as in cat', ipa: '/k/' },
+  D: { soundLabelAr: 'دْ', explainAr: 'صوت حرف D مثل بداية كلمة Dog', exampleWord: 'Dog', speakCue: 'Dog', speakWithWord: 'D, as in dog', ipa: '/d/' },
+  E: { soundLabelAr: 'إِ / إِه', explainAr: 'صوت حرف E القصير مثل بداية كلمة Elephant', exampleWord: 'Elephant', speakCue: 'Elephant', speakWithWord: 'E, as in elephant', ipa: '/ɛ/' },
+  F: { soundLabelAr: 'فْـ', explainAr: 'صوت حرف F يُنطق بهواء خفيف مثل بداية Fish', exampleWord: 'Fish', speakCue: 'Fish', speakWithWord: 'F, as in fish', ipa: '/f/' },
+  G: { soundLabelAr: 'جـ قاهرية / دج', explainAr: 'صوته الأساسي (جـ قاهرية) مثل Goat، ويُنطق (دج) في Giraffe', exampleWord: 'Goat', speakCue: 'Goat', speakWithWord: 'G, as in goat', ipa: '/ɡ/ · /dʒ/' },
+  H: { soundLabelAr: 'هْـ', explainAr: 'صوت حرف H مثل نفس خفيف في بداية House', exampleWord: 'House', speakCue: 'House', speakWithWord: 'H, as in house', ipa: '/h/' },
+  I: { soundLabelAr: 'إِ قصيرة / آي', explainAr: 'صوته القصير (إِ) مثل Ink، والطويل (آي) مثل Ice Cream', exampleWord: 'Ink', speakCue: 'Ink', speakWithWord: 'I, as in ink', ipa: '/ɪ/ · /aɪ/' },
+  J: { soundLabelAr: 'دج', explainAr: 'صوت حرف J مثل الجيم المعطّشة في بداية Juice', exampleWord: 'Juice', speakCue: 'Juice', speakWithWord: 'J, as in juice', ipa: '/dʒ/' },
+  K: { soundLabelAr: 'كْـ', explainAr: 'صوت حرف K مثل بداية كلمة Kite', exampleWord: 'Kite', speakCue: 'Kite', speakWithWord: 'K, as in kite', ipa: '/k/' },
+  L: { soundLabelAr: 'لْـ', explainAr: 'صوت حرف L بطرف اللسان للأعلى مثل بداية Lion', exampleWord: 'Lion', speakCue: 'Lion', speakWithWord: 'L, as in lion', ipa: '/l/' },
+  M: { soundLabelAr: 'مْـ', explainAr: 'صوت حرف M بإغلاق الشفتين مثل بداية Monkey', exampleWord: 'Monkey', speakCue: 'Monkey', speakWithWord: 'M, as in monkey', ipa: '/m/' },
+  N: { soundLabelAr: 'نْـ', explainAr: 'صوت حرف N من الأنف مثل بداية Nest', exampleWord: 'Nest', speakCue: 'Nest', speakWithWord: 'N, as in nest', ipa: '/n/' },
+  O: { soundLabelAr: 'أو / آ', explainAr: 'صوت حرف O القصير مفتوح ودائري مثل بداية Orange', exampleWord: 'Orange', speakCue: 'Orange', speakWithWord: 'O, as in orange', ipa: '/ɒ/ · /ɔː/' },
+  P: { soundLabelAr: 'بْـ بهواء', explainAr: 'صوت حرف P بدفعة هواء خفيفة من الشفتين مثل Penguin', exampleWord: 'Penguin', speakCue: 'Penguin', speakWithWord: 'P, as in penguin', ipa: '/p/' },
+  Q: { soundLabelAr: 'كْو', explainAr: 'صوت حرف Q يُنطق (كْو) مع حرف U مثل Queen', exampleWord: 'Queen', speakCue: 'Queen', speakWithWord: 'Q, as in queen', ipa: '/kw/' },
+  R: { soundLabelAr: 'رْ', explainAr: 'صوت حرف R بتدوير الشفتين قليلًا مثل Rabbit', exampleWord: 'Rabbit', speakCue: 'Rabbit', speakWithWord: 'R, as in rabbit', ipa: '/r/' },
+  S: { soundLabelAr: 'سْـ', explainAr: 'صوت حرف S مثل بداية كلمة Sun', exampleWord: 'Sun', speakCue: 'Sun', speakWithWord: 'S, as in sun', ipa: '/s/' },
+  T: { soundLabelAr: 'تْـ', explainAr: 'صوت حرف T واضح وقصير مثل بداية Train', exampleWord: 'Train', speakCue: 'Train', speakWithWord: 'T, as in train', ipa: '/t/' },
+  U: { soundLabelAr: 'أَ قصيرة', explainAr: 'صوت حرف U القصير مثل بداية كلمة Umbrella', exampleWord: 'Umbrella', speakCue: 'Umbrella', speakWithWord: 'U, as in umbrella', ipa: '/ʌ/' },
+  V: { soundLabelAr: 'فـ ثقيلة بهواء', explainAr: 'صوت حرف V باهتزاز الشفة السفلى مثل بداية Violin', exampleWord: 'Violin', speakCue: 'Violin', speakWithWord: 'V, as in violin', ipa: '/v/' },
+  W: { soundLabelAr: 'وْ', explainAr: 'صوت حرف W بضم الشفتين مثل بداية Whale', exampleWord: 'Whale', speakCue: 'Whale', speakWithWord: 'W, as in whale', ipa: '/w/' },
+  X: { soundLabelAr: 'كْس / زْ', explainAr: 'يُنطق (كْس) في آخر Box، و(زْ) في أول Xylophone', exampleWord: 'Box', speakCue: 'Box', speakWithWord: 'X, as in box', ipa: '/ks/ · /z/' },
+  Y: { soundLabelAr: 'يْـ', explainAr: 'صوت حرف Y في أول الكلمة يُنطق (يْـ) مثل Yacht', exampleWord: 'Yacht', speakCue: 'Yacht', speakWithWord: 'Y, as in yacht', ipa: '/j/' },
+  Z: { soundLabelAr: 'زْ', explainAr: 'صوت حرف Z مثل بداية كلمة Zebra', exampleWord: 'Zebra', speakCue: 'Zebra', speakWithWord: 'Z, as in zebra', ipa: '/z/' },
+};
 
 const STORAGE_KEY = 'little-stars-interactive-progress-v1';
 
@@ -106,7 +153,12 @@ export function syncAudioPreferences(
   liveVolume = Math.max(0, Math.min(1, volume));
   liveCharacter = characterVoice;
   liveNaturalVoice = useNaturalVoice;
-  if (speakMode === 'both' || speakMode === 'letter' || speakMode === 'word') {
+  if (
+    speakMode === 'both' ||
+    speakMode === 'letter' ||
+    speakMode === 'phonics' ||
+    speakMode === 'word'
+  ) {
     liveSpeakMode = speakMode;
   }
 }
@@ -117,9 +169,10 @@ export function getLiveSpeakMode(): SpeakMode {
 
 /**
  * Formats what should be spoken for a letter according to the user's global speakMode setting:
- * - 'letter': speaks ONLY the letter (e.g. "A")
- * - 'word': speaks ONLY the word (e.g. "Apple")
- * - 'both': speaks letter + word (e.g. "A, Apple")
+ * - 'letter': speaks ONLY the letter name (e.g. "C")
+ * - 'phonics': speaks the letter with its real sound anchor word (e.g. "C, as in cat")
+ * - 'word': speaks ONLY the word (e.g. "Cat")
+ * - 'both': speaks letter name + word cleanly (e.g. "C, Cat") — never inserts repeated fake cues!
  */
 export function formatLetterSpeech(
   upper: string,
@@ -127,9 +180,12 @@ export function formatLetterSpeech(
   overrideMode?: SpeakMode
 ): string {
   const mode = overrideMode || liveSpeakMode;
-  if (mode === 'letter') return upper;
+  const key = upper.toUpperCase();
+  const phonics = LETTER_PHONICS_MAP[key];
+  if (mode === 'letter') return key;
+  if (mode === 'phonics') return phonics ? phonics.speakWithWord : `${key}, as in ${word}`;
   if (mode === 'word') return word;
-  return `${upper}, ${word}`;
+  return `${key}, ${word}`;
 }
 
 export function loadInteractiveProgress(): InteractiveProgressData {
@@ -146,7 +202,10 @@ export function loadInteractiveProgress(): InteractiveProgressData {
       ? (parsed.characterVoice as CharacterVoiceId)
       : 'girl';
     const speakMode: SpeakMode =
-      parsed.speakMode === 'letter' || parsed.speakMode === 'word' || parsed.speakMode === 'both'
+      parsed.speakMode === 'letter' ||
+      parsed.speakMode === 'phonics' ||
+      parsed.speakMode === 'word' ||
+      parsed.speakMode === 'both'
         ? parsed.speakMode
         : 'both';
     const data: InteractiveProgressData = {
@@ -199,6 +258,18 @@ export function getCompletedLettersCount(progress: InteractiveProgressData): num
 let sharedAudioCtx: AudioContext | null = null;
 const ttsBlobUrlCache = new Map<string, string>();
 let activeHtmlAudio: HTMLAudioElement | null = null;
+
+// Pre-warm speech synthesis voice list on load so the very first click gets a crisp natural voice
+if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+  try {
+    window.speechSynthesis.getVoices();
+    window.speechSynthesis.onvoiceschanged = () => {
+      window.speechSynthesis.getVoices();
+    };
+  } catch {
+    // ignore
+  }
+}
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -271,35 +342,88 @@ export function playFanfare(enabled: boolean): void {
   });
 }
 
+function scoreVoice(v: SpeechSynthesisVoice, preferGender: 'female' | 'male'): number {
+  const name = v.name.toLowerCase();
+  const lang = v.lang.toLowerCase();
+  if (!lang.startsWith('en')) return -1000;
+
+  let score = 0;
+  if (lang === 'en-us') score += 30;
+  else if (lang === 'en-gb') score += 26;
+  else score += 12;
+
+  // Strongly prefer natural/neural/cloud-quality voices
+  if (name.includes('natural')) score += 45;
+  if (name.includes('neural')) score += 40;
+  if (name.includes('online')) score += 25;
+  if (name.includes('enhanced')) score += 22;
+  if (name.includes('premium')) score += 20;
+  if (name.includes('google us english')) score += 38;
+  if (name.includes('google uk english')) score += 30;
+
+  // Avoid robotic/novelty voices
+  if (
+    name.includes('espeak') ||
+    name.includes('compact') ||
+    name.includes('zarvox') ||
+    name.includes('albert') ||
+    name.includes('boing') ||
+    name.includes('whisper') ||
+    name.includes('bahh')
+  ) {
+    score -= 80;
+  }
+
+  const femaleHints = ['samantha', 'aria', 'jenny', 'ava', 'allison', 'zira', 'victoria', 'karen', 'google us english', 'sonia', 'libby'];
+  const maleHints = ['daniel', 'alex', 'guy', 'ryan', 'andrew', 'david', 'mark', 'google uk english male'];
+  const preferred = preferGender === 'female' ? femaleHints : maleHints;
+  if (preferred.some((h) => name.includes(h))) score += 22;
+
+  return score;
+}
+
 function pickBestSystemVoice(preferGender: 'female' | 'male'): SpeechSynthesisVoice | null {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
   const voices = window.speechSynthesis.getVoices();
   if (!voices.length) return null;
-  const enVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('en'));
-  if (!enVoices.length) return voices[0] || null;
-
-  const femaleHints = ['samantha', 'aria', 'zira', 'victoria', 'google us english', 'karen', 'ava', 'jenny'];
-  const maleHints = ['daniel', 'alex', 'david', 'mark', 'fred', 'guy', 'google uk english male', 'ryan'];
-  const hints = preferGender === 'female' ? femaleHints : maleHints;
-
-  const match = enVoices.find((v) =>
-    hints.some((h) => v.name.toLowerCase().includes(h))
-  );
-  return match || enVoices[0] || null;
+  const ranked = voices
+    .map((v) => ({ v, score: scoreVoice(v, preferGender) }))
+    .filter((item) => item.score > -500)
+    .sort((a, b) => b.score - a.score);
+  return ranked[0]?.v || voices.find((v) => v.lang.toLowerCase().startsWith('en')) || voices[0] || null;
 }
+
+let lastSpokenAt = 0;
+let lastSpokenText = '';
 
 function speakWithBrowser(text: string, character: CharacterVoiceMeta, slow: boolean): void {
   if (typeof window === 'undefined' || !('speechSynthesis' in window) || liveVolume <= 0.01) return;
+  const clean = text.trim();
+  if (!clean) return;
+  // Prevent accidental double-trigger repetition when a button/drag fires twice rapidly
+  const now = Date.now();
+  if (clean === lastSpokenText && now - lastSpokenAt < 380) return;
+  lastSpokenAt = now;
+  lastSpokenText = clean;
+
   try {
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
+    const synth = window.speechSynthesis;
+    if (synth.speaking || synth.pending) {
+      synth.cancel();
+    }
+    const utter = new SpeechSynthesisUtterance(clean);
     utter.lang = 'en-US';
     const sysVoice = pickBestSystemVoice(character.preferGender);
-    if (sysVoice) utter.voice = sysVoice;
-    utter.volume = Math.max(0.15, Math.min(1, liveVolume));
-    utter.rate = slow ? Math.min(0.68, character.rate * 0.78) : character.rate;
-    utter.pitch = character.pitch;
-    window.speechSynthesis.speak(utter);
+    if (sysVoice) {
+      utter.voice = sysVoice;
+      utter.lang = sysVoice.lang || 'en-US';
+    }
+    utter.volume = Math.max(0.25, Math.min(1, liveVolume));
+    utter.rate = slow ? Math.min(0.72, character.rate * 0.8) : character.rate;
+    // Keep pitch natural so pronunciation stays crisp and accurate
+    utter.pitch = Math.max(0.92, Math.min(1.12, character.pitch));
+    if (synth.paused) synth.resume();
+    synth.speak(utter);
   } catch {
     // ignore speech errors on restricted devices
   }
@@ -314,8 +438,8 @@ function base64ToBlobUrl(b64: string, mime: string): string {
 }
 
 /**
- * Plays crisp character speech for English letters/words (or Arabic character intros).
- * Uses high-volume cached HD voice from /api/tts when enabled, with instant Web Speech fallback.
+ * Plays crisp character speech for English letters/words.
+ * Uses high-volume cached HD voice from /api/tts when enabled, with scored natural Web Speech fallback.
  */
 export function speakEnglish(
   text: string,
@@ -348,7 +472,6 @@ export function speakEnglish(
     return;
   }
 
-  // Play instant browser speech if network request takes a moment? Better: try HD TTS and fallback on error
   fetch('/api/tts', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -372,6 +495,25 @@ export function speakEnglish(
 }
 
 /**
+ * Plays a single, accurate, non-repetitive English phonics pronunciation for a letter.
+ * Uses a real example word (e.g. "C, as in cat", "G, as in goat", "X, as in box")
+ * so browser TTS never spells out fake letter strings like "F-F-F" or says "kuh".
+ */
+export function speakLetterPhonics(
+  upper: string,
+  enabled: boolean,
+  withExampleWord = true,
+  slow = false
+): void {
+  const info = LETTER_PHONICS_MAP[upper.toUpperCase()];
+  if (!info) {
+    speakEnglish(upper, enabled, slow);
+    return;
+  }
+  speakEnglish(withExampleWord ? info.speakWithWord : info.speakCue, enabled, slow);
+}
+
+/**
  * Plays a short lively Arabic greeting from any book character (used in Character Voice Picker preview).
  */
 export function previewCharacterGreeting(
@@ -384,10 +526,10 @@ export function previewCharacterGreeting(
     return;
   }
   const greetings: Record<CharacterVoiceId, string> = {
-    girl: 'أهلاً يا بطل! أنا نجمة، هساعدك تتعلم الحروف الإنجليزية بصوت واضح وممتع!',
-    child: 'يلا بينا نلعب ونتعلم حروف إيه بي سي سوا يا صاحبي!',
-    owl: 'مرحباً يا صغيري، أنا البومة الحكيمة. سنتعلم الحروف بهدوء وخطوة بخطوة!',
-    hero: 'استعد يا بطل! النهاردة هنتعلم الحروف ونكسب نجوم كتير جداً!',
+    girl: 'أهلًا يا بطل! أنا نجمة، سأساعدك على تعلّم الحروف الإنجليزية بصوت واضح وممتع!',
+    child: 'هيّا نلعب ونتعلّم حروف إيه بي سي معًا يا صديقي!',
+    owl: 'مرحبًا يا صغيري، أنا البومة الحكيمة. سنتعلّم الحروف بهدوء وخطوة بخطوة!',
+    hero: 'استعد يا بطل! اليوم سنتعلّم الحروف وأصواتها ونجمع نجومًا كثيرة!',
   };
   const cacheKey = `${charId}::ar-EG::${greetings[charId]}`;
   const cachedUrl = ttsBlobUrlCache.get(cacheKey);
@@ -398,7 +540,7 @@ export function previewCharacterGreeting(
     audio.onended = () => onDone?.();
     activeHtmlAudio = audio;
     audio.play().catch(() => {
-      speakEnglish('Hello little star! Let us learn ABC together!', enabled, false, charId);
+      speakEnglish('Hello little star! Let us learn ABC sounds together!', enabled, false, charId);
       onDone?.();
     });
     return;
@@ -423,7 +565,7 @@ export function previewCharacterGreeting(
       await audio.play();
     })
     .catch(() => {
-      speakEnglish('Hello little star! Let us learn ABC together!', enabled, false, charId);
+      speakEnglish('Hello little star! Let us learn ABC sounds together!', enabled, false, charId);
       onDone?.();
     });
 }

@@ -74,7 +74,7 @@ export const ALPHABET: LetterData[] = [
   {
     upper: 'C', lower: 'c', word: 'Cat', arabicWord: 'قطة', arabicSound: 'ك', phoneticHint: '/k/',
     group: 1, isVowel: false, color: '#D97706', softBg: '#FFFBEB', accentBg: '#FEF3C7', borderHex: '#FCD34D',
-    funFactAr: 'حرف C يُنطق غالباً (ك) كما في كلمة Cat اللطيفة.',
+    funFactAr: 'حرف C يُنطق صوته الأساسي غالبًا (ك) كما في كلمة Cat اللطيفة.',
     drawingIdeaAr: 'ارسم قطة نائمة أو هلالاً سحرياً من حرف C!',
     findDistractors: ['C', 'G', 'O', 'c', 'C', 'e', 'Q', 'c', 'C', 'o'],
     upperStrokes: [
@@ -132,9 +132,9 @@ export const ALPHABET: LetterData[] = [
     ],
   },
   {
-    upper: 'G', lower: 'g', word: 'Giraffe', arabicWord: 'زرافة', arabicSound: 'دج / گ', phoneticHint: '/dʒ/ · /ɡ/',
+    upper: 'G', lower: 'g', word: 'Giraffe', arabicWord: 'زرافة', arabicSound: 'دج / جـ قاهرية', phoneticHint: '/dʒ/ · /ɡ/',
     group: 2, isVowel: false, color: '#CA8A04', softBg: '#FEFCE8', accentBg: '#FEF9C3', borderHex: '#FDE047',
-    funFactAr: 'حرف G له صوتان: يُنطق (ج) خفيفة مثل Giraffe، ويُنطق (گ) مثل Girl وGoat.',
+    funFactAr: 'حرف G له صوتان: يُنطق (دج) خفيفة مثل Giraffe، ويُنطق (جـ قاهرية) مثل Girl وGoat.',
     drawingIdeaAr: 'مدّ طرف حرف G ليصبح رقبة زرافة جميلة!',
     findDistractors: ['G', 'C', 'O', 'g', 'q', 'G', 'y', 'g', 'G', 'p'],
     upperStrokes: [
@@ -265,7 +265,7 @@ export const ALPHABET: LetterData[] = [
     ],
   },
   {
-    upper: 'P', lower: 'p', word: 'Penguin', arabicWord: 'بطريق', arabicSound: 'بْـ (بهواء)', phoneticHint: '/p/',
+    upper: 'P', lower: 'p', word: 'Penguin', arabicWord: 'بطريق', arabicSound: 'بـ هوائية خفيفة', phoneticHint: '/p/',
     group: 4, isVowel: false, color: '#2563EB', softBg: '#EFF6FF', accentBg: '#DBEAFE', borderHex: '#93C5FD',
     funFactAr: 'عند نطق P يخرج هواء خفيف من الفم، كما في Penguin!',
     drawingIdeaAr: 'ارسم عينين ومنقاراً لحرف P ليصبح بطريقاً لطيفاً!',
@@ -353,7 +353,7 @@ export const ALPHABET: LetterData[] = [
     ],
   },
   {
-    upper: 'V', lower: 'v', word: 'Violin', arabicWord: 'كمان', arabicSound: 'ڤ', phoneticHint: '/v/',
+    upper: 'V', lower: 'v', word: 'Violin', arabicWord: 'كمان', arabicSound: 'فـ ثقيلة بهواء', phoneticHint: '/v/',
     group: 5, isVowel: false, color: '#7C3AED', softBg: '#F5F3FF', accentBg: '#EDE9FE', borderHex: '#C4B5FD',
     funFactAr: 'حرف V يشبه إشارة النصر أو قمة الجبل المقلوبة.',
     drawingIdeaAr: 'حوّل حرف V إلى قمع آيس كريم أو أذني ثعلب!',

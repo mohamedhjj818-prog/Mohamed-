@@ -1060,11 +1060,12 @@ export default function App() {
                 </div>
               )}
 
-              <div className="flex items-center gap-1.5">
+              <div dir="ltr" className="flex items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => setZoom((z) => Math.max(0.4, +(z - 0.1).toFixed(2)))}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer"
+                  disabled={zoom <= 0.35}
+                  onClick={() => setZoom((z) => Math.max(0.35, +(z - 0.1).toFixed(2)))}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-35 cursor-pointer"
                   aria-label="تصغير الصفحة"
                 >
                   <ZoomOut className="h-4 w-4" />
@@ -1074,8 +1075,9 @@ export default function App() {
                 </span>
                 <button
                   type="button"
-                  onClick={() => setZoom((z) => Math.min(1, +(z + 0.1).toFixed(2)))}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer"
+                  disabled={zoom >= 1.5}
+                  onClick={() => setZoom((z) => Math.min(1.5, +(z + 0.1).toFixed(2)))}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-35 cursor-pointer"
                   aria-label="تكبير الصفحة"
                 >
                   <ZoomIn className="h-4 w-4" />
@@ -1083,18 +1085,22 @@ export default function App() {
               </div>
             </div>
 
-            <div className="flex w-full max-w-full justify-center overflow-x-auto pb-1">
+            <div className="flex w-full max-w-full overflow-x-auto pb-2">
               <div
-                key={currentPage.id}
-                className="animate-pop-in relative shrink-0 overflow-hidden rounded-lg shadow-[0_18px_48px_-14px_rgba(15,23,42,0.2)]"
+                className="relative m-auto shrink-0 overflow-hidden rounded-lg shadow-[0_18px_48px_-14px_rgba(15,23,42,0.2)]"
                 style={{ width: `${sheetW}px`, height: `${sheetH}px` }}
               >
                 <div
+                  key={currentPage.id}
+                  dir="rtl"
                   style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
                     transform: `scale(${zoom})`,
-                    transformOrigin: 'top right',
-                    width: '210mm',
-                    height: '297mm',
+                    transformOrigin: 'top left',
+                    width: '794px',
+                    height: '1123px',
                   }}
                 >
                   {renderPageNode(currentPage, false)}

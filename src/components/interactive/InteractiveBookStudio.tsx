@@ -51,6 +51,7 @@ import {
   previewCharacterGreeting,
   saveInteractiveProgress,
   speakEnglish,
+  speakLetterPhonics,
   syncAudioPreferences,
 } from '../../utils/interactiveAudio';
 import { PWAInstallButton } from '../PWAInstallButton';
@@ -319,7 +320,7 @@ export const InteractiveBookStudio: React.FC<InteractiveBookStudioProps> = ({
     saveInteractiveProgress(progress);
   }, [progress]);
 
-  const updateSpeakMode = (mode: 'both' | 'letter' | 'word') => {
+  const updateSpeakMode = (mode: 'both' | 'letter' | 'phonics' | 'word') => {
     syncAudioPreferences(
       progress.volume,
       progress.characterVoice,
@@ -410,6 +411,11 @@ export const InteractiveBookStudio: React.FC<InteractiveBookStudioProps> = ({
       setSpeakingUpper((curr) => (curr === upper ? null : curr));
     }, 1250);
 
+    playPop(progress.soundEnabled);
+    if (progress.speakMode === 'phonics') {
+      speakLetterPhonics(upper, progress.soundEnabled, true, progress.calmMode);
+      return;
+    }
     const text =
       progress.speakMode === 'letter'
         ? upper
@@ -417,7 +423,6 @@ export const InteractiveBookStudio: React.FC<InteractiveBookStudioProps> = ({
           ? word
           : `${upper}, ${word}`;
 
-    playPop(progress.soundEnabled);
     speakEnglish(text, progress.soundEnabled, progress.calmMode);
   };
 
@@ -437,13 +442,17 @@ export const InteractiveBookStudio: React.FC<InteractiveBookStudioProps> = ({
         return;
       }
       setSpeakingUpper(target.upper);
-      const phrase =
-        progress.speakMode === 'letter'
-          ? target.upper
-          : progress.speakMode === 'word'
-            ? target.word
-            : `${target.upper}, ${target.word}`;
-      speakEnglish(phrase, progress.soundEnabled, progress.calmMode);
+      if (progress.speakMode === 'phonics') {
+        speakLetterPhonics(target.upper, progress.soundEnabled, true, progress.calmMode);
+      } else {
+        const phrase =
+          progress.speakMode === 'letter'
+            ? target.upper
+            : progress.speakMode === 'word'
+              ? target.word
+              : `${target.upper}, ${target.word}`;
+        speakEnglish(phrase, progress.soundEnabled, progress.calmMode);
+      }
       idx += 1;
       if (idx >= visibleLetters.length) {
         window.setTimeout(() => {
@@ -1150,13 +1159,14 @@ export const InteractiveBookStudio: React.FC<InteractiveBookStudioProps> = ({
                 <span className="text-slate-600">عند الضغط على الحرف ينطق:</span>
                 {[
                   { id: 'both', label: 'الحرف والكلمة' },
+                  { id: 'phonics', label: 'صوت الحرف (Phonics)' },
                   { id: 'letter', label: 'الحرف فقط' },
                   { id: 'word', label: 'الكلمة فقط' },
                 ].map((m) => (
                   <button
                     key={m.id}
                     type="button"
-                    onClick={() => updateSpeakMode(m.id as 'both' | 'letter' | 'word')}
+                    onClick={() => updateSpeakMode(m.id as 'both' | 'letter' | 'phonics' | 'word')}
                     className={`rounded-xl border px-3 py-1.5 cursor-pointer ${
                       progress.speakMode === m.id
                         ? 'border-sky-600 bg-sky-600 text-white'
@@ -1878,8 +1888,9 @@ export const InteractiveBookStudio: React.FC<InteractiveBookStudioProps> = ({
               <p className="mb-2 text-xs font-extrabold text-amber-950">
                 طريقة نطق الحروف في كل الكتاب والاختبارات:
               </p>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {[
+                  { id: 'phonics', label: 'صوت الحرف', hint: 'C → ك' },
                   { id: 'letter', label: 'الحرف فقط', hint: 'A' },
                   { id: 'both', label: 'الحرف والكلمة', hint: 'A, Apple' },
                   { id: 'word', label: 'الكلمة فقط', hint: 'Apple' },
@@ -1888,13 +1899,17 @@ export const InteractiveBookStudio: React.FC<InteractiveBookStudioProps> = ({
                     key={m.id}
                     type="button"
                     onClick={() => {
-                      const mode = m.id as 'both' | 'letter' | 'word';
+                      const mode = m.id as 'both' | 'letter' | 'phonics' | 'word';
                       updateSpeakMode(mode);
-                      speakEnglish(
-                        mode === 'letter' ? 'A' : mode === 'word' ? 'Apple' : 'A, Apple',
-                        true,
-                        progress.calmMode
-                      );
+                      if (mode === 'phonics') {
+                        speakLetterPhonics('C', true, true, progress.calmMode);
+                      } else {
+                        speakEnglish(
+                          mode === 'letter' ? 'A' : mode === 'word' ? 'Apple' : 'A, Apple',
+                          true,
+                          progress.calmMode
+                        );
+                      }
                     }}
                     className={`rounded-xl border-2 px-2 py-2 text-center transition-all cursor-pointer ${
                       progress.speakMode === m.id

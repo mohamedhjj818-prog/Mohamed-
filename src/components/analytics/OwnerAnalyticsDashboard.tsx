@@ -178,8 +178,27 @@ export const OwnerAnalyticsDashboard: React.FC<OwnerAnalyticsDashboardProps> = (
     setErrorMsg(null);
     try {
       await signInWithPopup(auth, googleProvider);
-    } catch {
-      setErrorMsg('تعذّر تسجيل الدخول بحساب Google، يرجى المحاولة مرة أخرى.');
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code || '')
+          : '';
+      if (code === 'auth/unauthorized-domain') {
+        const host = typeof window !== 'undefined' ? window.location.hostname : '';
+        setErrorMsg(
+          `هذا النطاق (${host}) غير مضاف بعد في قائمة Authorized domains داخل Firebase Authentication. أضفه من إعدادات Firebase ثم أعد المحاولة.`
+        );
+      } else if (code === 'auth/popup-blocked') {
+        setErrorMsg('المتصفح حجب نافذة تسجيل الدخول. اسمح بالنوافذ المنبثقة (Pop-ups) لهذا الموقع ثم حاول مرة أخرى.');
+      } else if (code === 'auth/popup-closed-by-user') {
+        setErrorMsg('تم إغلاق نافذة تسجيل الدخول قبل إتمام العملية. اضغط الزر مرة أخرى للمتابعة.');
+      } else if (code === 'auth/network-request-failed') {
+        setErrorMsg('انقطع الاتصال بالإنترنت أثناء تسجيل الدخول. تأكد من الاتصال وحاول مرة أخرى.');
+      } else {
+        setErrorMsg(
+          `تعذّر تسجيل الدخول بحساب Google${code ? ` (${code})` : ''}، يرجى المحاولة مرة أخرى.`
+        );
+      }
     }
   };
 

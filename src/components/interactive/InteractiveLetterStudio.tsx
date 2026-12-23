@@ -27,6 +27,7 @@ import {
 import {
   type ActivityKey,
   type LetterProgress,
+  LETTER_PHONICS_MAP,
   deterministicShuffle,
   formatLetterSpeech,
   playFanfare,
@@ -34,7 +35,9 @@ import {
   playSuccess,
   playTryAgain,
   speakEnglish,
+  speakLetterPhonics,
 } from '../../utils/interactiveAudio';
+import { BrushLetterColoringGame } from './BrushLetterColoringGame';
 
 interface InteractiveLetterStudioProps {
   letter: LetterData;
@@ -58,7 +61,7 @@ const TRACE_COLORS = [
 const ACTIVITY_TABS: { key: ActivityKey; label: string; icon: React.FC<{ className?: string }> }[] = [
   { key: 'learn', label: '1. اسمع وتعلّم', icon: Volume2 },
   { key: 'trace', label: '2. اكتب وتتبّع', icon: PenTool },
-  { key: 'color', label: '3. لوّن الأشكال', icon: Palette },
+  { key: 'color', label: '3. لوّن الحرف بالفرشاة', icon: Palette },
   { key: 'hunt', label: '4. ابحث وعدّ', icon: Search },
   { key: 'quiz', label: '5. اختبر نفسك', icon: Trophy },
 ];
@@ -80,6 +83,8 @@ export const InteractiveLetterStudio: React.FC<InteractiveLetterStudioProps> = (
   const nextLetter = letterIdx < ALPHABET.length - 1 ? ALPHABET[letterIdx + 1] : null;
   const groupInfo = ALPHABET_GROUPS.find((g) => g.id === letter.group)!;
   const shapeMeta = LETTER_SHAPES[letter.upper] || LETTER_SHAPES.A;
+  const phonics = LETTER_PHONICS_MAP[letter.upper];
+  const [colorSubMode, setColorSubMode] = useState<'brush' | 'shapes'>('brush');
 
   // Reset tab celebration on letter change
   useEffect(() => {
@@ -533,18 +538,23 @@ export const InteractiveLetterStudio: React.FC<InteractiveLetterStudioProps> = (
                   </button>
                 </div>
 
-                {/* Pronunciation Hint Card */}
+                {/* Pronunciation & Phonics Card */}
                 <div
-                  className="rounded-2xl border p-4 text-center"
+                  className="rounded-2xl border p-4 text-center space-y-1.5"
                   style={{ borderColor: letter.borderHex, backgroundColor: letter.softBg }}
                 >
-                  <p className="text-xs font-bold text-slate-500">النطق التقريبي بالعربية</p>
-                  <p className="mt-1 text-3xl font-extrabold" style={{ color: letter.color }}>
-                    {letter.arabicSound}
+                  <p className="text-xs font-bold text-slate-500">صوت الحرف (Phonics) والنطق بالعربية</p>
+                  <p className="text-3xl font-extrabold" style={{ color: letter.color }}>
+                    {phonics ? phonics.soundLabelAr : letter.arabicSound}
                   </p>
-                  <p dir="ltr" className="mt-0.5 text-sm font-bold text-slate-500">
-                    {letter.phoneticHint}
+                  <p dir="ltr" className="text-sm font-bold text-slate-500">
+                    {phonics ? phonics.ipa : letter.phoneticHint}
                   </p>
+                  {phonics && (
+                    <p className="text-xs font-extrabold text-slate-700 pt-1">
+                      {phonics.explainAr}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -568,13 +578,24 @@ export const InteractiveLetterStudio: React.FC<InteractiveLetterStudioProps> = (
                   <button
                     type="button"
                     onClick={() => {
+                      speakLetterPhonics(letter.upper, soundEnabled, true, calmMode);
+                      setHeardCount((c) => c + 1);
+                    }}
+                    className="flex items-center gap-2 rounded-2xl border-2 border-pink-400 bg-pink-50 px-5 py-3 text-sm font-extrabold text-pink-900 shadow-xs hover:bg-pink-100 cursor-pointer"
+                  >
+                    <Volume2 className="h-5 w-5" />
+                    <span>نطق الحرف في كلمة ({phonics?.soundLabelAr || letter.upper} · {phonics?.exampleWord || letter.word})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
                       speakEnglish(letter.upper, soundEnabled, calmMode);
                       setHeardCount((c) => c + 1);
                     }}
                     className="flex items-center gap-2 rounded-2xl border-2 border-emerald-300 bg-emerald-50 px-5 py-3 text-sm font-extrabold text-emerald-900 hover:bg-emerald-100 cursor-pointer"
                   >
                     <Volume2 className="h-5 w-5" />
-                    <span>اسمع الحرف فقط ({letter.upper})</span>
+                    <span>اسم الحرف ({letter.upper})</span>
                   </button>
                   <button
                     type="button"
@@ -586,7 +607,7 @@ export const InteractiveLetterStudio: React.FC<InteractiveLetterStudioProps> = (
                     style={{ backgroundColor: letter.color }}
                   >
                     <Volume2 className="h-5 w-5" />
-                    <span>اسمع الحرف والكلمة</span>
+                    <span>الحرف والكلمة</span>
                   </button>
                   <button
                     type="button"
@@ -597,7 +618,7 @@ export const InteractiveLetterStudio: React.FC<InteractiveLetterStudioProps> = (
                     className="flex items-center gap-2 rounded-2xl border-2 border-sky-300 bg-sky-50 px-5 py-3 text-sm font-extrabold text-sky-900 hover:bg-sky-100 cursor-pointer"
                   >
                     <Volume2 className="h-5 w-5" />
-                    <span>اسمع ببطء (لصعوبات التعلّم)</span>
+                    <span>اسمع ببطء</span>
                   </button>
                 </div>
               </div>
@@ -627,8 +648,8 @@ export const InteractiveLetterStudio: React.FC<InteractiveLetterStudioProps> = (
                   <StrokeGuide
                     strokes={letter.upperStrokes}
                     color={letter.color}
-                    size={calmMode ? 170 : 148}
-                    className="w-[110px] sm:w-[148px]"
+                    size={calmMode ? 200 : 184}
+                    className="w-[140px] sm:w-[190px]"
                     showNumbers
                     playing={demoUpperPlaying}
                     onPlayEnd={() => setDemoUpperPlaying(false)}
@@ -639,8 +660,8 @@ export const InteractiveLetterStudio: React.FC<InteractiveLetterStudioProps> = (
                   <StrokeGuide
                     strokes={letter.lowerStrokes}
                     color={letter.color}
-                    size={calmMode ? 170 : 148}
-                    className="w-[110px] sm:w-[148px]"
+                    size={calmMode ? 200 : 184}
+                    className="w-[140px] sm:w-[190px]"
                     showNumbers
                     playing={demoLowerPlaying}
                     onPlayEnd={() => setDemoLowerPlaying(false)}
@@ -757,27 +778,27 @@ export const InteractiveLetterStudio: React.FC<InteractiveLetterStudioProps> = (
               </div>
             </div>
 
-            {/* Interactive Responsive Ruled Drawing Pad (Phone, Tablet & Desktop) */}
-            <div className="relative mx-auto h-[280px] w-full touch-none overscroll-none overflow-hidden rounded-3xl border-4 border-dashed border-sky-200 bg-white shadow-inner select-none sm:h-[380px] md:h-[420px]">
+            {/* Interactive Giant Ruled Drawing Pad (Phone, Tablet, Desktop & Smartboard) */}
+            <div className="relative mx-auto h-[380px] w-full touch-none overscroll-none overflow-hidden rounded-3xl border-4 border-dashed border-sky-200 bg-white shadow-inner select-none sm:h-[460px] md:h-[520px] lg:h-[560px]">
               {/* Primary Ruled Lines */}
-              <div className="pointer-events-none absolute inset-x-4 sm:inset-x-6 top-[18%] border-t-2 border-dashed border-sky-300" />
+              <div className="pointer-events-none absolute inset-x-4 sm:inset-x-6 top-[16%] border-t-2 border-dashed border-sky-300" />
               <div className="pointer-events-none absolute inset-x-4 sm:inset-x-6 top-[50%] border-t-2 border-dashed border-rose-300" />
-              <div className="pointer-events-none absolute inset-x-4 sm:inset-x-6 bottom-[16%] border-t-2 border-emerald-400" />
+              <div className="pointer-events-none absolute inset-x-4 sm:inset-x-6 bottom-[14%] border-t-2 border-emerald-400" />
 
-              {/* Dotted Guide Letters Behind Canvas (Responsive on Phone/Tablet/Desktop) */}
+              {/* Giant Dotted Guide Letters Behind Canvas */}
               <div
                 dir="ltr"
-                className="pointer-events-none absolute inset-0 flex items-center justify-center gap-3 px-3 sm:gap-8"
+                className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 px-2 sm:gap-8"
               >
                 {(traceMode === 'both' || traceMode === 'upper') && (
                   <StrokeGuide
                     strokes={letter.upperStrokes}
                     color={letter.color}
-                    size={calmMode ? 260 : 230}
+                    size={calmMode ? 360 : 340}
                     className={
                       traceMode === 'both'
-                        ? 'w-[128px] sm:w-[205px] md:w-[245px]'
-                        : 'w-[190px] sm:w-[250px] md:w-[280px]'
+                        ? 'w-[175px] sm:w-[255px] md:w-[310px] lg:w-[350px]'
+                        : 'w-[255px] sm:w-[350px] md:w-[410px] lg:w-[450px]'
                     }
                     showNumbers
                     dotted
@@ -787,11 +808,11 @@ export const InteractiveLetterStudio: React.FC<InteractiveLetterStudioProps> = (
                   <StrokeGuide
                     strokes={letter.lowerStrokes}
                     color={letter.color}
-                    size={calmMode ? 260 : 230}
+                    size={calmMode ? 360 : 340}
                     className={
                       traceMode === 'both'
-                        ? 'w-[128px] sm:w-[205px] md:w-[245px]'
-                        : 'w-[190px] sm:w-[250px] md:w-[280px]'
+                        ? 'w-[175px] sm:w-[255px] md:w-[310px] lg:w-[350px]'
+                        : 'w-[255px] sm:w-[350px] md:w-[410px] lg:w-[450px]'
                     }
                     showNumbers
                     dotted
@@ -802,7 +823,7 @@ export const InteractiveLetterStudio: React.FC<InteractiveLetterStudioProps> = (
               <TracingCanvas
                 storageKey={`interactive-trace-${letter.upper}-${traceMode}`}
                 penColor={traceColor}
-                penWidth={thickBrush ? 14 : 8}
+                penWidth={thickBrush ? 18 : 10}
                 eraser={eraser}
                 enabled
                 clearSignal={clearSignal}
@@ -833,9 +854,55 @@ export const InteractiveLetterStudio: React.FC<InteractiveLetterStudioProps> = (
           </div>
         )}
 
-        {/* ---------- 3. COLORING 26 UNIQUE SHAPES ---------- */}
+        {/* ---------- 3. REAL BRUSH LETTER COLORING + BONUS SHAPES ---------- */}
         {activeTab === 'color' && (
           <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-2">
+              <button
+                type="button"
+                onClick={() => {
+                  playPop(soundEnabled);
+                  setColorSubMode('brush');
+                }}
+                className={`rounded-xl px-4 py-2 text-xs font-extrabold cursor-pointer transition-all ${
+                  colorSubMode === 'brush'
+                    ? 'bg-pink-600 text-white shadow-xs'
+                    : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                🖌️ تلوين الحرف بالفرشاة الحقيقية
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  playPop(soundEnabled);
+                  setColorSubMode('shapes');
+                }}
+                className={`rounded-xl px-4 py-2 text-xs font-extrabold cursor-pointer transition-all ${
+                  colorSubMode === 'shapes'
+                    ? 'bg-violet-600 text-white shadow-xs'
+                    : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                🎨 لعبة تلوين الأشكال ({shapeMeta.nameAr})
+              </button>
+            </div>
+
+            {colorSubMode === 'brush' ? (
+              <BrushLetterColoringGame
+                letter={letter}
+                soundEnabled={soundEnabled}
+                calmMode={calmMode}
+                embedded
+                onLetterComplete={() => {
+                  celebrate(
+                    `فنان رائع! لوّنت حرف ${letter.upper}${letter.lower} بالفرشاة وحصلت على نجمة!`,
+                    'color'
+                  );
+                }}
+              />
+            ) : (
+              <>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-base font-extrabold text-slate-900">
@@ -940,6 +1007,8 @@ export const InteractiveLetterStudio: React.FC<InteractiveLetterStudioProps> = (
                 {Object.keys(fills).length === shapePool.length ? 'ممتاز! اكتمل التلوين ⭐' : 'كمّل التلوين لتربح النجمة!'}
               </span>
             </div>
+              </>
+            )}
           </div>
         )}
 
@@ -959,7 +1028,13 @@ export const InteractiveLetterStudio: React.FC<InteractiveLetterStudioProps> = (
                   </span>
                 </h3>
                 <p className="text-xs font-semibold text-slate-500">
-                  تبقى لك {totalTargets - foundIdx.length} حروف فقط!
+                  {(() => {
+                    const left = totalTargets - foundIdx.length;
+                    if (left <= 0) return 'أحسنت! وجدت كل الحروف المطلوبة!';
+                    if (left === 1) return 'تبقى لك حرف واحد فقط!';
+                    if (left === 2) return 'تبقى لك حرفان فقط!';
+                    return `تبقى لك ${left} حروف فقط!`;
+                  })()}
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -1053,16 +1128,28 @@ export const InteractiveLetterStudio: React.FC<InteractiveLetterStudioProps> = (
                   <span className="rounded-full bg-violet-100 px-3.5 py-1 text-xs font-extrabold text-violet-900">
                     سؤال {qStep + 1} من {quizQuestions.length}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      speakEnglish(quizQuestions[qStep].speakText, soundEnabled, calmMode)
-                    }
-                    className="flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-sky-700 cursor-pointer"
-                  >
-                    <Volume2 className="h-4 w-4" />
-                    <span>اسمع السؤال</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        speakLetterPhonics(letter.upper, soundEnabled, false, calmMode)
+                      }
+                      className="flex items-center gap-1.5 rounded-xl border border-pink-300 bg-pink-50 px-3 py-2 text-xs font-extrabold text-pink-900 hover:bg-pink-100 cursor-pointer"
+                    >
+                      <Volume2 className="h-4 w-4" />
+                      <span>صوت الحرف ({phonics?.soundLabelAr || letter.upper})</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        speakEnglish(quizQuestions[qStep].speakText, soundEnabled, calmMode)
+                      }
+                      className="flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-sky-700 cursor-pointer"
+                    >
+                      <Volume2 className="h-4 w-4" />
+                      <span>اسمع السؤال</span>
+                    </button>
+                  </div>
                 </div>
 
                 <div className="flex flex-col items-center gap-3 rounded-3xl border-2 border-slate-100 bg-slate-50/70 p-6 text-center">

@@ -69,11 +69,11 @@ export const StrokeGuide: React.FC<StrokeGuideProps> = ({
           key={`base-${i}`}
           d={s.d}
           fill="none"
-          stroke={dotted ? '#CBD5E1' : '#E2E8F0'}
-          strokeWidth={dotted ? 6 : 11}
+          stroke={dotted ? '#94A3B8' : '#E2E8F0'}
+          strokeWidth={dotted ? 7.5 : 11.5}
           strokeLinecap="round"
           strokeLinejoin="round"
-          strokeDasharray={dotted ? '2 7' : undefined}
+          strokeDasharray={dotted ? '2.5 8' : undefined}
         />
       ))}
 
@@ -89,10 +89,10 @@ export const StrokeGuide: React.FC<StrokeGuideProps> = ({
               d={s.d}
               fill="none"
               stroke={color}
-              strokeWidth={isCurrent ? 9.5 : 7.5}
+              strokeWidth={isCurrent ? 10 : 8}
               strokeLinecap="round"
               strokeLinejoin="round"
-              opacity={isCurrent ? 1 : isDone ? 0.78 : 0.12}
+              opacity={isCurrent ? 1 : isDone ? 0.82 : 0.14}
               pathLength={100}
               className={isCurrent ? 'animate-draw-stroke' : undefined}
             />
@@ -103,11 +103,11 @@ export const StrokeGuide: React.FC<StrokeGuideProps> = ({
       {showNumbers &&
         strokes.map((s, i) => (
           <g key={`num-${i}`} transform={`translate(${s.start[0]}, ${s.start[1]})`}>
-            <circle r={dotted ? 6.5 : 8} fill={dotted ? color : '#0F172A'} opacity={dotted ? 0.9 : 0.88} />
+            <circle r={dotted ? 7.5 : 8.5} fill={dotted ? color : '#0F172A'} opacity={dotted ? 0.94 : 0.9} />
             <text
               textAnchor="middle"
               dominantBaseline="central"
-              fontSize={dotted ? '7.5' : '9'}
+              fontSize={dotted ? '8.2' : '9.2'}
               fontWeight="700"
               fill="#FFFFFF"
               className="font-en-kid"

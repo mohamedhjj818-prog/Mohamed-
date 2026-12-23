@@ -36,7 +36,7 @@ export const ParentTeacherGuideView: React.FC<ParentTeacherGuideViewProps> = ({
               إرشادات المعلّم وولي الأمر (ودعم صعوبات التعلّم)
             </h2>
             <p className="mt-1.5 max-w-2xl text-xs sm:text-sm font-semibold text-white/90 leading-relaxed">
-              خطوات عملية ومجرّبة تساعدك تحقق أعلى استفادة من الكتاب الرقمي التفاعلي والمطبوع مع طفلك دون ملل أو ضغط.
+              خطوات عملية ومجرّبة تساعدك على تحقيق أعلى استفادة من الكتاب الرقمي التفاعلي والمطبوع مع طفلك دون ملل أو ضغط.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -79,7 +79,7 @@ export const ParentTeacherGuideView: React.FC<ParentTeacherGuideViewProps> = ({
               <strong className="text-rose-900">1. ابدأ بالاستماع والمرح:</strong> افتح «خريطة الحروف» واضغط على الحرف ليُنطق بصوت الشخصية المفضلة لدى طفلك، واجعله يكرّر الصوت 3 مرات دون ضغط.
             </li>
             <li className="rounded-xl bg-rose-50/70 p-3">
-              <strong className="text-rose-900">2. اربط الحرف بصوته لا اسمه فقط:</strong> ذكّر طفلك دائماً بالصوت الأول للكلمة (مثال: A في Apple صوتها «آ»، وG في Giraffe صوتها «دج»، بينما في Goat صوتها «گ»).
+              <strong className="text-rose-900">2. اربط الحرف بصوته لا اسمه فقط:</strong> ذكّر طفلك دائمًا بالصوت الأول للكلمة (مثال: C في Cat صوتها «ك»، وA في Apple صوتها «آ»، وG في Giraffe صوتها «دج»، بينما في Goat صوتها «جـ قاهرية»).
             </li>
             <li className="rounded-xl bg-rose-50/70 p-3">
               <strong className="text-rose-900">3. لا تُكثر من الحروف في يوم واحد:</strong> يكفي حرف واحد يومياً أو حرفان في الأسبوع مع مراجعة الحرف السابق في اليوم التالي.
@@ -130,7 +130,7 @@ export const ParentTeacherGuideView: React.FC<ParentTeacherGuideViewProps> = ({
               نصائح ذهبية للتعامل مع أطفال صعوبات التعلّم
             </h3>
             <p className="text-[11px] font-bold text-emerald-800">
-              مصمّم ليمنح كل طفل ثقة ونجاحاً على حسب سرعته الخاصة
+              مصمّم ليمنح كل طفل ثقة ونجاحًا حسب سرعته الخاصة
             </p>
           </div>
         </div>

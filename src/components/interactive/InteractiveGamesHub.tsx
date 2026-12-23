@@ -15,6 +15,7 @@ import {
   playSuccess,
   playTryAgain,
   speakEnglish,
+  speakLetterPhonics,
 } from '../../utils/interactiveAudio';
 import {
   AlphabetTrainGame,
@@ -22,8 +23,23 @@ import {
   ConfusableLettersGame,
   FirstLetterGame,
 } from './ExtraLetterGames';
+import { LetterMazeGame } from './LetterMazeGame';
+import { LetterConnectGame } from './LetterConnectGame';
+import { BrushLetterColoringGame } from './BrushLetterColoringGame';
+import { DotDrawAndColorGame } from './DotDrawAndColorGame';
 
-type GameKind = 'memory' | 'sound' | 'vowels' | 'train' | 'initial' | 'confusable' | 'balloons';
+type GameKind =
+  | 'memory'
+  | 'sound'
+  | 'vowels'
+  | 'train'
+  | 'initial'
+  | 'confusable'
+  | 'balloons'
+  | 'maze'
+  | 'connect'
+  | 'brush-color'
+  | 'dot-draw';
 
 interface InteractiveGamesHubProps {
   soundEnabled: boolean;
@@ -208,22 +224,26 @@ export const InteractiveGamesHub: React.FC<InteractiveGamesHubProps> = ({
         <div>
           <h2 className="flex items-center gap-2 text-2xl font-extrabold text-slate-900">
             <Gamepad2 className="h-7 w-7 text-violet-600" />
-            <span>ألعاب الحروف التفاعلية (7 ألعاب)</span>
+            <span>ألعاب الحروف التفاعلية (11 لعبة)</span>
           </h2>
           <p className="text-xs font-semibold text-slate-500">
-            جميع الألعاب مركّزة 100% على إتقان الحروف الكبيرة والصغيرة والأصوات بمرح وبدون ضغط!
+            جميع الألعاب مركّزة على إتقان الحروف الكبيرة والصغيرة وأصواتها (Phonics) والتلوين والرسم بمرح!
           </p>
         </div>
 
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
           {[
+            { id: 'maze', emoji: '🧭', label: 'متاهة الحروف', sub: 'جد طريق الحرف للنهاية', color: '#0F766E' },
+            { id: 'connect', emoji: '🔗', label: 'توصيل الحروف', sub: 'وصّل بالخطوط والصوت', color: '#4F46E5' },
+            { id: 'brush-color', emoji: '🖌️', label: 'تلوين الحروف بالفرشاة', sub: 'لوّن بيدك داخل الحرف', color: '#DB2777' },
+            { id: 'dot-draw', emoji: '🐟', label: 'ارسم بالنقط ولوّن', sub: 'حيوانات ومناظر طبيعية', color: '#D97706' },
             { id: 'memory', emoji: '🃏', label: 'لعبة الذاكرة', sub: 'طابق الكبير والصغير (A–a)', color: '#7C3AED' },
             { id: 'sound', emoji: '🔊', label: 'تحدّي الصوت السريع', sub: 'اسمع الصوت واختر الحرف', color: '#0284C7' },
             { id: 'vowels', emoji: '🧺', label: 'المتحرك والساكن', sub: 'افرز A, E, I, O, U', color: '#059669' },
-            { id: 'train', emoji: '🚂', label: 'قطار الترتيب', sub: 'أكمل الحرف الناقص A–Z', color: '#D97706' },
+            { id: 'train', emoji: '🚂', label: 'قطار الترتيب', sub: 'أكمل الحرف الناقص A–Z', color: '#EA580C' },
             { id: 'initial', emoji: '🍎', label: 'أول حرف في الكلمة', sub: 'اختر بداية كل صورة', color: '#E11D48' },
             { id: 'confusable', emoji: '👀', label: 'تحدّي b / d / p / q', sub: 'تمييز الحروف المتشابهة', color: '#0D9488' },
-            { id: 'balloons', emoji: '🎈', label: 'فرقعة البالونات', sub: 'فرقع بالونات الحرف فقط', color: '#DB2777' },
+            { id: 'balloons', emoji: '🎈', label: 'فرقعة البالونات', sub: 'فرقع بالونات الحرف فقط', color: '#C026D3' },
           ].map((t) => {
             const active = game === t.id;
             return (
@@ -375,11 +395,20 @@ export const InteractiveGamesHub: React.FC<InteractiveGamesHubProps> = ({
               <button
                 type="button"
                 onClick={() =>
+                  speakLetterPhonics(soundRound.target.upper, soundEnabled, false, calmMode)
+                }
+                className="rounded-full bg-pink-50 px-4 py-1.5 text-xs font-extrabold text-pink-900 border border-pink-200 hover:bg-pink-100 cursor-pointer"
+              >
+                اسمع صوت الحرف (Phonics)
+              </button>
+              <button
+                type="button"
+                onClick={() =>
                   speakEnglish(soundRound.target.upper, soundEnabled, calmMode)
                 }
                 className="rounded-full bg-emerald-50 px-4 py-1.5 text-xs font-extrabold text-emerald-900 border border-emerald-200 hover:bg-emerald-100 cursor-pointer"
               >
-                اسمع الحرف فقط
+                اسمع اسم الحرف فقط
               </button>
               <button
                 type="button"
@@ -539,6 +568,42 @@ export const InteractiveGamesHub: React.FC<InteractiveGamesHubProps> = ({
           soundEnabled={soundEnabled}
           calmMode={calmMode}
           onGameCompleted={onGameCompleted}
+        />
+      )}
+
+      {/* GAME 8: LETTER MAZE */}
+      {game === 'maze' && (
+        <LetterMazeGame
+          soundEnabled={soundEnabled}
+          calmMode={calmMode}
+          onGameCompleted={onGameCompleted}
+        />
+      )}
+
+      {/* GAME 9: LETTER CONNECT */}
+      {game === 'connect' && (
+        <LetterConnectGame
+          soundEnabled={soundEnabled}
+          calmMode={calmMode}
+          onGameCompleted={onGameCompleted}
+        />
+      )}
+
+      {/* GAME 10: REAL BRUSH LETTER COLORING */}
+      {game === 'brush-color' && (
+        <BrushLetterColoringGame
+          soundEnabled={soundEnabled}
+          calmMode={calmMode}
+          onGameCompleted={() => onGameCompleted()}
+        />
+      )}
+
+      {/* GAME 11: CONNECT-THE-DOTS ANIMALS & NATURE + COLORING */}
+      {game === 'dot-draw' && (
+        <DotDrawAndColorGame
+          soundEnabled={soundEnabled}
+          calmMode={calmMode}
+          onGameCompleted={() => onGameCompleted()}
         />
       )}
     </div>

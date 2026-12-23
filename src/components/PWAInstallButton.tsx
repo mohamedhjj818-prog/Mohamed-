@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Download,
   Maximize2,
   Minimize2,
+  MonitorDown,
   Share,
   Smartphone,
   WifiOff,
@@ -65,11 +65,13 @@ export const PWAInstallButton: React.FC = () => {
                 setShowGuide(true);
               }
             }}
-            className="flex shrink-0 whitespace-nowrap items-center gap-1 rounded-xl border border-sky-300 bg-sky-600 px-2.5 py-1.5 text-[11px] font-extrabold text-white shadow-xs hover:bg-sky-700 cursor-pointer"
-            title="إضافة التطبيق إلى سطح المكتب أو شاشة الهاتف (شاشة كاملة)"
+            className="flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-xl border border-indigo-400/50 bg-gradient-to-l from-sky-600 to-indigo-600 px-3 py-1.5 text-[11px] font-extrabold text-white shadow-sm transition-all hover:from-sky-700 hover:to-indigo-700 active:scale-95 cursor-pointer"
+            title="تثبيت التطبيق على سطح المكتب أو شاشة الهاتف (شاشة كاملة)"
+            aria-label="تثبيت على سطح المكتب"
           >
-            <Download className="h-3.5 w-3.5" />
-            <span className="hidden lg:inline">تثبيت التطبيق</span>
+            <MonitorDown className="h-3.5 w-3.5 shrink-0" />
+            <span className="sm:hidden">تثبيت التطبيق</span>
+            <span className="hidden sm:inline">تثبيت على سطح المكتب</span>
           </button>
         )}
       </div>
@@ -102,7 +104,7 @@ export const PWAInstallButton: React.FC = () => {
                   <Smartphone className="h-5 w-5" />
                 </span>
                 <h3 className="text-base font-extrabold text-slate-900">
-                  إضافة الكتاب كتطبيق (شاشة كاملة)
+                  تثبيت التطبيق على سطح المكتب أو الهاتف
                 </h3>
               </div>
               <button

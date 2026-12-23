@@ -122,8 +122,8 @@ export const InteractiveBookFlipbook: React.FC<InteractiveBookFlipbookProps> = (
     if (rect.width < 120 || rect.height < 120) return;
 
     const isWide = window.innerWidth >= 1024;
-    const padX = isWide ? 112 : 20; // leave breathing room for slim arrow buttons on wide screens
-    const padY = isWide ? 18 : 14;
+    const padX = isWide ? 112 : 20;
+    const padY = isWide ? 24 : 16;
     const availW = Math.max(200, rect.width - padX);
     const availH = Math.max(200, rect.height - padY);
     const fit = Math.min(availW / A4_PX_W, availH / A4_PX_H, 1.35);
@@ -131,7 +131,9 @@ export const InteractiveBookFlipbook: React.FC<InteractiveBookFlipbookProps> = (
   }, []);
 
   useEffect(() => {
-    recalcFitZoom();
+    if (!userZoomedRef.current) {
+      recalcFitZoom();
+    }
     const el = stageRef.current;
     if (!el) return;
 
@@ -152,6 +154,31 @@ export const InteractiveBookFlipbook: React.FC<InteractiveBookFlipbookProps> = (
       window.removeEventListener('orientationchange', onResize);
     };
   }, [recalcFitZoom, railsCollapsed]);
+
+  const applyZoom = useCallback((next: number) => {
+    userZoomedRef.current = true;
+    const clamped = Math.max(0.3, Math.min(1.8, Number(next.toFixed(2))));
+    setZoom(clamped);
+  }, []);
+
+  const stepZoom = useCallback((delta: number) => {
+    userZoomedRef.current = true;
+    setZoom((z) => Math.max(0.3, Math.min(1.8, Number((z + delta).toFixed(2)))));
+  }, []);
+
+  // Support smooth Ctrl/Meta + mouse wheel zoom without browser passive warnings
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        stepZoom(e.deltaY < 0 ? 0.08 : -0.08);
+      }
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [stepZoom]);
 
   const filteredPages = useMemo(() => {
     return allPages.filter((p) => {
@@ -453,15 +480,12 @@ export const InteractiveBookFlipbook: React.FC<InteractiveBookFlipbookProps> = (
       )}
 
       {/* ========== CENTER FULL-HEIGHT INTERACTIVE BOOK STAGE ========== */}
-      <div
-        ref={stageRef}
-        className="relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-auto bg-[#EAF1F8] p-2 sm:p-3"
-      >
-        {/* Subtle Focus Toggle on Desktop / Smartboard */}
+      <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-[#EAF1F8]">
+        {/* Subtle Focus Toggle pinned above scrollable area */}
         <button
           type="button"
           onClick={() => setRailsCollapsed((v) => !v)}
-          className="hidden lg:flex items-center gap-1 absolute top-2.5 left-2.5 z-20 rounded-lg border border-slate-200 bg-white/95 px-2.5 py-1.5 text-[10.5px] font-extrabold text-slate-700 shadow-xs hover:bg-white cursor-pointer"
+          className="hidden lg:flex items-center gap-1 absolute top-2.5 left-2.5 z-30 rounded-lg border border-slate-200 bg-white/95 px-2.5 py-1.5 text-[10.5px] font-extrabold text-slate-700 shadow-xs hover:bg-white cursor-pointer"
           title={railsCollapsed ? 'إظهار الأدوات الجانبية' : 'إخفاء الأدوات لملء العرض بالكامل'}
         >
           {railsCollapsed ? (
@@ -477,61 +501,71 @@ export const InteractiveBookFlipbook: React.FC<InteractiveBookFlipbookProps> = (
           )}
         </button>
 
-        {/* Right Floating Edge Arrow (Previous Page) */}
+        {/* Right Floating Edge Arrow (Previous Page — pinned) */}
         <button
           type="button"
           disabled={currentIdx === 0}
           onClick={goPrev}
           aria-label="الصفحة السابقة"
-          className="hidden sm:flex absolute right-2.5 top-1/2 z-20 -translate-y-1/2 h-11 w-11 items-center justify-center rounded-full border border-sky-200 bg-white/95 text-sky-700 shadow-md transition-transform hover:scale-105 hover:bg-sky-50 disabled:opacity-25 cursor-pointer"
+          className="hidden sm:flex absolute right-2.5 top-1/2 z-30 -translate-y-1/2 h-11 w-11 items-center justify-center rounded-full border border-sky-200 bg-white/95 text-sky-700 shadow-md transition-transform hover:scale-105 hover:bg-sky-50 disabled:opacity-25 cursor-pointer"
         >
           <ChevronRight className="h-6 w-6" />
         </button>
 
-        {/* Full Adaptive Scaled A4 Interactive Book Sheet */}
+        {/* Scrollable Stage (uses m-auto child instead of flex-center so zoomed sheets never clip top/edges!) */}
         <div
-          key={currentPage.id}
-          onPointerDown={(e) => {
-            if (isDrawable && tracingEnabled) return;
-            swipeStartRef.current = { x: e.clientX, y: e.clientY };
-          }}
-          onPointerUp={(e) => {
-            if (!swipeStartRef.current) return;
-            const dx = e.clientX - swipeStartRef.current.x;
-            const dy = e.clientY - swipeStartRef.current.y;
-            swipeStartRef.current = null;
-            if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.2) {
-              if (dx > 0) goNext();
-              else goPrev();
-            }
-          }}
-          onPointerCancel={() => {
-            swipeStartRef.current = null;
-          }}
-          className={`gpu-layer animate-pop-in relative shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-[0_18px_46px_-14px_rgba(15,23,42,0.28)] ${
-            isDrawable && tracingEnabled ? '' : 'touch-pan-y select-none'
-          }`}
-          style={{ width: `${sheetW}px`, height: `${sheetH}px` }}
+          ref={stageRef}
+          className="relative flex h-full w-full flex-1 overflow-auto p-2 sm:p-4"
         >
+          {/* Exact-size Scaled A4 Interactive Book Sheet */}
           <div
-            style={{
-              transform: `scale(${zoom})`,
-              transformOrigin: 'top right',
-              width: `${A4_PX_W}px`,
-              height: `${A4_PX_H}px`,
+            onPointerDown={(e) => {
+              if (isDrawable && tracingEnabled) return;
+              swipeStartRef.current = { x: e.clientX, y: e.clientY };
             }}
+            onPointerUp={(e) => {
+              if (!swipeStartRef.current) return;
+              const dx = e.clientX - swipeStartRef.current.x;
+              const dy = e.clientY - swipeStartRef.current.y;
+              swipeStartRef.current = null;
+              if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+                if (dx > 0) goNext();
+                else goPrev();
+              }
+            }}
+            onPointerCancel={() => {
+              swipeStartRef.current = null;
+            }}
+            className={`relative m-auto shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-[0_18px_46px_-14px_rgba(15,23,42,0.28)] ${
+              isDrawable && tracingEnabled ? '' : 'touch-pan-y select-none'
+            }`}
+            style={{ width: `${sheetW}px`, height: `${sheetH}px` }}
           >
-            {renderPage(currentPage)}
+            <div
+              key={currentPage.id}
+              dir="rtl"
+              style={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                width: `${A4_PX_W}px`,
+                height: `${A4_PX_H}px`,
+                transform: `scale(${zoom})`,
+                transformOrigin: 'top left',
+              }}
+            >
+              {renderPage(currentPage)}
+            </div>
           </div>
         </div>
 
-        {/* Left Floating Edge Arrow (Next Page) */}
+        {/* Left Floating Edge Arrow (Next Page — pinned) */}
         <button
           type="button"
           disabled={currentIdx === allPages.length - 1}
           onClick={goNext}
           aria-label="الصفحة التالية"
-          className="hidden sm:flex absolute left-2.5 top-1/2 z-20 -translate-y-1/2 h-11 w-11 items-center justify-center rounded-full border border-sky-200 bg-white/95 text-sky-700 shadow-md transition-transform hover:scale-105 hover:bg-sky-50 disabled:opacity-25 cursor-pointer"
+          className="hidden sm:flex absolute left-2.5 top-1/2 z-30 -translate-y-1/2 h-11 w-11 items-center justify-center rounded-full border border-sky-200 bg-white/95 text-sky-700 shadow-md transition-transform hover:scale-105 hover:bg-sky-50 disabled:opacity-25 cursor-pointer"
         >
           <ChevronLeft className="h-6 w-6" />
         </button>
@@ -640,15 +674,14 @@ export const InteractiveBookFlipbook: React.FC<InteractiveBookFlipbookProps> = (
           {/* Zoom & Auto-Fit Tools */}
           <div className="space-y-2 border-b border-slate-100 pb-3">
             <p className="text-center text-[10px] font-extrabold text-slate-400">التكبير والملاءمة</p>
-            <div className="flex items-center justify-between gap-1">
+            <div dir="ltr" className="flex items-center justify-between gap-1">
               <button
                 type="button"
-                onClick={() => {
-                  userZoomedRef.current = true;
-                  setZoom((z) => Math.max(0.28, +(z - 0.08).toFixed(2)));
-                }}
-                className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer"
+                disabled={zoom <= 0.3}
+                onClick={() => stepZoom(-0.1)}
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 active:scale-95 disabled:opacity-35 cursor-pointer"
                 aria-label="تصغير"
+                title="تصغير الصفحة"
               >
                 <ZoomOut className="h-4 w-4" />
               </button>
@@ -657,24 +690,42 @@ export const InteractiveBookFlipbook: React.FC<InteractiveBookFlipbookProps> = (
               </span>
               <button
                 type="button"
-                onClick={() => {
-                  userZoomedRef.current = true;
-                  setZoom((z) => Math.min(1.4, +(z + 0.08).toFixed(2)));
-                }}
-                className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer"
+                disabled={zoom >= 1.8}
+                onClick={() => stepZoom(0.1)}
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 active:scale-95 disabled:opacity-35 cursor-pointer"
                 aria-label="تكبير"
+                title="تكبير الصفحة"
               >
                 <ZoomIn className="h-4 w-4" />
               </button>
             </div>
-            <button
-              type="button"
-              onClick={handleAutoFit}
-              className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 py-2 text-[11px] font-extrabold text-sky-900 hover:bg-sky-100 cursor-pointer"
-            >
-              <Maximize2 className="h-3.5 w-3.5" />
-              <span>ملاءمة كاملة</span>
-            </button>
+            <input
+              type="range"
+              min={30}
+              max={180}
+              step={5}
+              value={Math.round(zoom * 100)}
+              onChange={(e) => applyZoom(Number(e.target.value) / 100)}
+              aria-label="نسبة التكبير"
+              className="w-full accent-sky-600 cursor-pointer"
+            />
+            <div className="grid grid-cols-2 gap-1">
+              <button
+                type="button"
+                onClick={() => applyZoom(1)}
+                className="rounded-xl border border-slate-200 bg-slate-50 py-1.5 text-[10.5px] font-extrabold text-slate-700 hover:bg-slate-100 cursor-pointer"
+              >
+                100%
+              </button>
+              <button
+                type="button"
+                onClick={handleAutoFit}
+                className="flex items-center justify-center gap-1 rounded-xl border border-sky-200 bg-sky-50 py-1.5 text-[10.5px] font-extrabold text-sky-900 hover:bg-sky-100 cursor-pointer"
+              >
+                <Maximize2 className="h-3 w-3" />
+                <span>ملاءمة</span>
+              </button>
+            </div>
           </div>
 
           {/* Quick Side Flip Buttons */}
@@ -797,22 +848,18 @@ export const InteractiveBookFlipbook: React.FC<InteractiveBookFlipbookProps> = (
 
             <button
               type="button"
-              onClick={() => {
-                userZoomedRef.current = true;
-                setZoom((z) => Math.max(0.28, +(z - 0.1).toFixed(2)));
-              }}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 cursor-pointer"
+              disabled={zoom <= 0.3}
+              onClick={() => stepZoom(-0.1)}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 disabled:opacity-35 cursor-pointer"
               aria-label="تصغير"
             >
               <ZoomOut className="h-4 w-4" />
             </button>
             <button
               type="button"
-              onClick={() => {
-                userZoomedRef.current = true;
-                setZoom((z) => Math.min(1.4, +(z + 0.1).toFixed(2)));
-              }}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 cursor-pointer"
+              disabled={zoom >= 1.8}
+              onClick={() => stepZoom(0.1)}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 disabled:opacity-35 cursor-pointer"
               aria-label="تكبير"
             >
               <ZoomIn className="h-4 w-4" />

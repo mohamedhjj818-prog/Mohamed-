@@ -324,8 +324,24 @@ export const FirstLetterGame: React.FC<ExtraGameProps> = ({
 
 /* ==================== GAME 6: CONFUSABLE LETTERS (b / d / p / q / m / w / n / u) ==================== */
 const CONFUSABLE_SETS = [
-  { chars: ['b', 'd', 'p', 'q'], tips: { b: 'بطنه لليمين →', d: 'بطنه لليسار ←', p: 'دائرته فوق يمين', q: 'ذيله تحت يمين' } },
-  { chars: ['m', 'w', 'n', 'u'], tips: { m: 'قوسين لأسفل', w: 'شكل موجتين لأعلى', n: 'قوس واحد لأسفل', u: 'شكل كوب لأعلى' } },
+  {
+    chars: ['b', 'd', 'p', 'q'],
+    tips: {
+      b: 'عمود يسار وبطن يمين →',
+      d: 'بطن يسار وعمود يمين ←',
+      p: 'عمود نازل ودائرة فوق يمين',
+      q: 'دائرة يسار وعمود نازل يمين',
+    },
+  },
+  {
+    chars: ['m', 'w', 'n', 'u'],
+    tips: {
+      m: 'قوسان لأسفل',
+      w: 'شكل موجتين لأعلى',
+      n: 'قوس واحد لأسفل',
+      u: 'شكل كوب لأعلى',
+    },
+  },
 ];
 
 export const ConfusableLettersGame: React.FC<ExtraGameProps> = ({
@@ -425,12 +441,12 @@ export const ConfusableLettersGame: React.FC<ExtraGameProps> = ({
         )}
         {status === 'right' && (
           <p className="text-sm font-extrabold text-emerald-700">
-            بطل حقيقي! ميّزت الحرف صح!
+            بطل رائع! ميّزت الحرف بشكل صحيح!
           </p>
         )}
         {status === 'wrong' && (
           <p className="text-xs font-extrabold text-amber-700">
-            ركّز في اتجاه البطن أو القوس — تقدر تعملها!
+            ركّز في اتجاه البطن أو القوس — أنت تستطيع!
           </p>
         )}
       </div>
