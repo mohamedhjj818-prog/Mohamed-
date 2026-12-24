@@ -433,6 +433,7 @@ export default function App() {
       case 'letter-color':
         return (
           <LetterLearnColorPage
+            key={page.id}
             letter={page.letter!}
             pageNumber={page.pageNumber}
             totalPages={totalPages}
@@ -448,6 +449,7 @@ export default function App() {
       case 'letter-trace':
         return (
           <LetterFullTracingPage
+            key={page.id}
             letter={page.letter!}
             pageNumber={page.pageNumber}
             totalPages={totalPages}
@@ -463,6 +465,7 @@ export default function App() {
       case 'letter-maze':
         return (
           <LetterMazeHuntPage
+            key={page.id}
             letter={page.letter!}
             pageNumber={page.pageNumber}
             totalPages={totalPages}
@@ -473,6 +476,7 @@ export default function App() {
       case 'letter-match':
         return (
           <LetterColorMatchPage
+            key={page.id}
             letter={page.letter!}
             pageNumber={page.pageNumber}
             totalPages={totalPages}
@@ -492,16 +496,17 @@ export default function App() {
           />
         );
       case 'group-activity':
-        return <GroupActivityPage groupId={page.groupId!} pageNumber={page.pageNumber} totalPages={totalPages} settings={settings} isPrint={isPrint} />;
+        return <GroupActivityPage key={page.id} groupId={page.groupId!} pageNumber={page.pageNumber} totalPages={totalPages} settings={settings} isPrint={isPrint} />;
       case 'extra-activity':
-        return <ExtraActivityPage groupId={page.groupId!} pageNumber={page.pageNumber} totalPages={totalPages} settings={settings} isPrint={isPrint} />;
+        return <ExtraActivityPage key={page.id} groupId={page.groupId!} pageNumber={page.pageNumber} totalPages={totalPages} settings={settings} isPrint={isPrint} />;
       case 'group-review':
-        return <GroupReviewTestPage groupId={page.groupId!} pageNumber={page.pageNumber} totalPages={totalPages} settings={settings} isPrint={isPrint} />;
+        return <GroupReviewTestPage key={page.id} groupId={page.groupId!} pageNumber={page.pageNumber} totalPages={totalPages} settings={settings} isPrint={isPrint} />;
       case 'color-poster':
-        return <AlphabetColoringPosterPage pageNumber={page.pageNumber} totalPages={totalPages} settings={settings} isPrint={isPrint} />;
+        return <AlphabetColoringPosterPage key={page.id} pageNumber={page.pageNumber} totalPages={totalPages} settings={settings} isPrint={isPrint} />;
       case 'drawing':
         return (
           <CreativeDrawingPage
+            key={page.id}
             settings={settings}
             pageNumber={page.pageNumber}
             totalPages={totalPages}
@@ -514,15 +519,15 @@ export default function App() {
           />
         );
       case 'final-match':
-        return <FinalMatchingAZPage pageNumber={page.pageNumber} totalPages={totalPages} settings={settings} />;
+        return <FinalMatchingAZPage key={page.id} pageNumber={page.pageNumber} totalPages={totalPages} settings={settings} isPrint={isPrint} />;
       case 'final-maze':
-        return <FinalGrandMazeAZPage pageNumber={page.pageNumber} totalPages={totalPages} settings={settings} isPrint={isPrint} />;
+        return <FinalGrandMazeAZPage key={page.id} pageNumber={page.pageNumber} totalPages={totalPages} settings={settings} isPrint={isPrint} />;
       case 'final-neighbors':
-        return <FinalNeighborsPicturesPage pageNumber={page.pageNumber} totalPages={totalPages} settings={settings} isPrint={isPrint} />;
+        return <FinalNeighborsPicturesPage key={page.id} pageNumber={page.pageNumber} totalPages={totalPages} settings={settings} isPrint={isPrint} />;
       case 'test-train':
-        return <FullTrainTestPage settings={settings} pageNumber={page.pageNumber} totalPages={totalPages} isPrint={isPrint} />;
+        return <FullTrainTestPage key={page.id} settings={settings} pageNumber={page.pageNumber} totalPages={totalPages} isPrint={isPrint} />;
       case 'test-quiz':
-        return <FinalQuizPage settings={settings} pageNumber={page.pageNumber} totalPages={totalPages} isPrint={isPrint} />;
+        return <FinalQuizPage key={page.id} settings={settings} pageNumber={page.pageNumber} totalPages={totalPages} isPrint={isPrint} />;
       case 'certificate':
         return <CertificatePage settings={settings} isPrint={isPrint} />;
       case 'memory':

@@ -4,26 +4,17 @@ import { ALPHABET, ALPHABET_GROUPS, type LetterData } from '../../data/alphabet'
 import { LetterIllustration } from '../LetterIllustration';
 import { TracingCanvas } from '../TracingCanvas';
 import type { BookSettings } from './CoverPage';
-
-/* Deterministic pseudo-random helper so every letter's puzzles stay stable across renders & prints */
-function seededIndex(seedStr: string, max: number, salt: number): number {
-  let h = 0;
-  for (let i = 0; i < seedStr.length; i++) {
-    h = (h * 31 + seedStr.charCodeAt(i)) % 100000;
-  }
-  return Math.abs(h + salt * 73 + salt * salt * 19) % max;
-}
-
-function getNeighborLetters(letter: LetterData): LetterData[] {
-  const idx = ALPHABET.findIndex((a) => a.upper === letter.upper);
-  const pool: LetterData[] = [letter];
-  for (const offset of [1, -1, 2, -2, 3, -3, 4]) {
-    if (pool.length >= 5) break;
-    const candidate = ALPHABET[(idx + offset + ALPHABET.length) % ALPHABET.length];
-    if (!pool.some((x) => x.upper === candidate.upper)) pool.push(candidate);
-  }
-  return pool;
-}
+import {
+  EARLY_SHAPES,
+  getLearnedLettersUpTo,
+  getPreviousLetters,
+  getSafeDistractorLetters,
+  getSafeLetterSequence,
+  getSafeMatchingPool,
+  pickSafeDistractorChar,
+  seededIndex,
+} from '../../utils/letterSequence';
+import { InteractiveMatchingColumns } from './InteractiveMatchingColumns';
 
 /* ==================== ACTIVITY PAGE 3 PER LETTER: MAZE & COUNT HUNT ==================== */
 export const LetterMazeHuntPage: React.FC<{
@@ -40,10 +31,6 @@ export const LetterMazeHuntPage: React.FC<{
   const [countLower, setCountLower] = useState('');
 
   const { mazeGrid, pathSet } = useMemo(() => {
-    const distractors = letter.findDistractors.filter(
-      (ch) => ch.toUpperCase() !== letter.upper
-    );
-    const safeDistractors = distractors.length > 0 ? distractors : ['X', 'O', 'M'];
     // Choose one of 3 clean winding solvable paths across a 5x5 grid
     const patterns = [
       [0, 1, 6, 11, 12, 13, 18, 23, 24],
@@ -54,14 +41,13 @@ export const LetterMazeHuntPage: React.FC<{
     const pSet = new Set(patterns[pIdx]);
     const grid = Array.from({ length: 25 }, (_, i) => {
       if (pSet.has(i)) return i % 2 === 0 ? letter.upper : letter.lower;
-      const d = safeDistractors[seededIndex(letter.upper, safeDistractors.length, i + 1)];
-      return d.toUpperCase();
+      return pickSafeDistractorChar(letter.upper, i + 1, 'upper', letter.findDistractors);
     });
     return { mazeGrid: grid, pathSet: pSet };
   }, [letter]);
 
   const { huntGrid, upperTotal, lowerTotal } = useMemo(() => {
-    const distractors = ALPHABET.filter((a) => a.upper !== letter.upper).map((a) => a.upper);
+    const learnedPrev = getPreviousLetters(letter.upper);
     let u = 0;
     let l = 0;
     const grid = Array.from({ length: 18 }, (_, i) => {
@@ -74,10 +60,13 @@ export const LetterMazeHuntPage: React.FC<{
         l++;
         return letter.lower;
       }
-      const d = distractors[seededIndex(letter.upper, distractors.length, i + 50)];
-      return i % 2 === 0 ? d : d.toLowerCase();
+      if (learnedPrev.length === 0) {
+        return EARLY_SHAPES[seededIndex(letter.upper, EARLY_SHAPES.length, i + 50)];
+      }
+      const d = learnedPrev[seededIndex(letter.upper, learnedPrev.length, i + 50)];
+      return i % 2 === 0 ? d.upper : d.lower;
     });
-    // Guarantee at least 2 of each
+    // Guarantee at least 1 of each
     if (u === 0) {
       grid[0] = letter.upper;
       u = 1;
@@ -314,10 +303,12 @@ export const LetterColorMatchPage: React.FC<{
   isPrint?: boolean;
 }> = ({ letter, pageNumber, totalPages, settings, isPrint = false }) => {
   const groupInfo = ALPHABET_GROUPS.find((g) => g.id === letter.group)!;
-  const neighbors = useMemo(() => getNeighborLetters(letter), [letter]);
+  const matchingPool = useMemo(() => getSafeMatchingPool(letter.upper, 5), [letter.upper]);
+  const prevLetters = useMemo(() => getPreviousLetters(letter.upper), [letter.upper]);
   const [activeBrush, setActiveBrush] = useState(letter.color);
   const [bubbleColors, setBubbleColors] = useState<Record<number, string>>({});
   const [oddPicked, setOddPicked] = useState<Record<number, number>>({});
+  const [matchReset, setMatchReset] = useState(0);
 
   const bubbles = useMemo(() => {
     const out: string[] = [];
@@ -325,30 +316,40 @@ export const LetterColorMatchPage: React.FC<{
       const r = seededIndex(letter.upper, 10, i + 5);
       if (r < 4) out.push(letter.upper);
       else if (r < 7) out.push(letter.lower);
-      else {
-        const n = neighbors[(i % (neighbors.length - 1)) + 1];
+      else if (prevLetters.length === 0) {
+        out.push(EARLY_SHAPES[seededIndex(letter.upper, EARLY_SHAPES.length, i + 9)]);
+      } else {
+        const n = prevLetters[seededIndex(letter.upper, prevLetters.length, i + 9)];
         out.push(i % 2 === 0 ? n.upper : n.lower);
       }
     }
     return out;
-  }, [letter, neighbors]);
+  }, [letter, prevLetters]);
 
   const shuffledLowers = useMemo(() => {
-    const arr = neighbors.map((n) => n.lower);
-    // Rotate cleanly so columns never align straight across
-    return [...arr.slice(2), ...arr.slice(0, 2)];
-  }, [neighbors]);
+    const arr = matchingPool.map((n) => n.lower);
+    if (arr.length <= 1) return arr;
+    const shift = arr.length >= 4 ? 2 : 1;
+    return [...arr.slice(shift), ...arr.slice(0, shift)];
+  }, [matchingPool]);
 
   const oddRows = useMemo(() => {
-    const other1 = neighbors[1]?.upper || 'X';
-    const other2 = neighbors[2]?.lower || 'y';
-    const other3 = neighbors[3]?.upper || 'Z';
+    const pickPrev = (salt: number, isLower: boolean) => {
+      if (prevLetters.length === 0) {
+        return EARLY_SHAPES[salt % EARLY_SHAPES.length];
+      }
+      const l = prevLetters[salt % prevLetters.length];
+      return isLower ? l.lower : l.upper;
+    };
+    const other1 = pickPrev(0, false);
+    const other2 = pickPrev(1, true);
+    const other3 = pickPrev(2, false);
     return [
       { items: [letter.upper, letter.upper, other1, letter.upper, letter.upper], oddIdx: 2 },
       { items: [letter.lower, other2, letter.lower, letter.lower, letter.lower], oddIdx: 1 },
       { items: [letter.upper, letter.upper, letter.upper, letter.upper, other3], oddIdx: 4 },
     ];
-  }, [letter, neighbors]);
+  }, [letter, prevLetters]);
 
   return (
     <div
@@ -382,7 +383,23 @@ export const LetterColorMatchPage: React.FC<{
               </h2>
             </div>
           </div>
-          <Palette className="h-7 w-7 shrink-0" style={{ color: letter.color }} />
+          <div className="flex items-center gap-2">
+            {!isPrint && (
+              <button
+                type="button"
+                onClick={() => {
+                  setBubbleColors({});
+                  setOddPicked({});
+                  setMatchReset((r) => r + 1);
+                }}
+                className="no-print flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+              >
+                <RotateCcw className="h-3 w-3" />
+                <span>إعادة</span>
+              </button>
+            )}
+            <Palette className="h-7 w-7 shrink-0" style={{ color: letter.color }} />
+          </div>
         </div>
 
         {/* Part 1: Color Bubbles Uppercase vs Lowercase */}
@@ -446,35 +463,47 @@ export const LetterColorMatchPage: React.FC<{
 
         {/* Part 2: Matching Uppercase to Lowercase Columns */}
         <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-4" dir="rtl">
-          <p className="text-sm font-extrabold text-slate-900">
+          <p className="mb-2 text-sm font-extrabold text-slate-900">
             2. صِل بخط بين كل حرف كبير وحرفه الصغير:
           </p>
-          <div dir="ltr" className="mx-auto mt-3 flex max-w-md flex-col gap-2.5">
-            {neighbors.map((n, idx) => (
-              <div key={n.upper} className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <span
-                    className="font-en-display flex h-11 w-14 items-center justify-center rounded-xl border-2 text-2xl font-bold"
-                    style={{
-                      backgroundColor: n.softBg,
-                      borderColor: n.borderHex,
-                      color: n.color,
-                    }}
-                  >
-                    {n.upper}
-                  </span>
-                  <span className="h-3.5 w-3.5 rounded-full border-2 border-slate-500 bg-white" />
-                </div>
-                <div className="mx-4 flex-1 border-b border-dashed border-slate-200" />
-                <div className="flex items-center gap-3">
-                  <span className="h-3.5 w-3.5 rounded-full border-2 border-slate-500 bg-white" />
+          <InteractiveMatchingColumns
+            isPrint={isPrint}
+            showAnswersInPrint={settings.showAnswersInPrint}
+            resetSignal={matchReset}
+            maxWidthClass="max-w-md"
+            leftItems={matchingPool.map((n) => ({
+              id: n.upper,
+              speakText: n.upper,
+              speakWord: n.word,
+              color: n.color,
+              node: (
+                <span
+                  className="font-en-display flex h-11 w-14 items-center justify-center rounded-xl border-2 text-2xl font-bold"
+                  style={{
+                    backgroundColor: n.softBg,
+                    borderColor: n.borderHex,
+                    color: n.color,
+                  }}
+                >
+                  {n.upper}
+                </span>
+              ),
+            }))}
+            rightItems={shuffledLowers.map((lowerCh) => {
+              const match = matchingPool.find((m) => m.lower === lowerCh)!;
+              return {
+                id: match.upper,
+                speakText: match.upper,
+                speakWord: match.word,
+                color: match.color,
+                node: (
                   <span className="font-en-display flex h-11 w-14 items-center justify-center rounded-xl border-2 border-slate-300 bg-slate-50 text-2xl font-bold text-slate-800">
-                    {shuffledLowers[idx]}
+                    {lowerCh}
                   </span>
-                </div>
-              </div>
-            ))}
-          </div>
+                ),
+              };
+            })}
+          />
         </div>
 
         {/* Part 3: Odd One Out */}
@@ -553,28 +582,7 @@ const TRICKY_TWINS: Record<string, string[]> = {
   x: ['k', 'z', 'v'],
 };
 
-function getLetterSequence(idx: number, isUpper: boolean): { value: string; blank: boolean }[] {
-  const pick = (i: number) => (isUpper ? ALPHABET[i].upper : ALPHABET[i].lower);
-  if (idx === 0) {
-    return [
-      { value: pick(0), blank: false },
-      { value: pick(1), blank: true },
-      { value: pick(2), blank: true },
-    ];
-  }
-  if (idx === ALPHABET.length - 1) {
-    return [
-      { value: pick(idx - 2), blank: true },
-      { value: pick(idx - 1), blank: true },
-      { value: pick(idx), blank: false },
-    ];
-  }
-  return [
-    { value: pick(idx - 1), blank: true },
-    { value: pick(idx), blank: false },
-    { value: pick(idx + 1), blank: true },
-  ];
-}
+/* Helper moved to src/utils/letterSequence.ts -> getSafeLetterSequence */
 
 export const LetterWriteQuizPage: React.FC<{
   letter: LetterData;
@@ -605,18 +613,33 @@ export const LetterWriteQuizPage: React.FC<{
   const [upperSeqInputs, setUpperSeqInputs] = useState<Record<number, string>>({});
   const [lowerSeqInputs, setLowerSeqInputs] = useState<Record<number, string>>({});
 
-  const upperSeq = useMemo(() => getLetterSequence(letterIdx, true), [letterIdx]);
-  const lowerSeq = useMemo(() => getLetterSequence(letterIdx, false), [letterIdx]);
+  const upperSeq = useMemo(() => getSafeLetterSequence(letterIdx, true), [letterIdx]);
+  const lowerSeq = useMemo(() => getSafeLetterSequence(letterIdx, false), [letterIdx]);
 
   const twinRows = useMemo(() => {
-    const trio = getNeighborLetters(letter).slice(0, 3);
+    const trio = getSafeMatchingPool(letter.upper, 3);
+    const learnedAll = getLearnedLettersUpTo(letter.upper);
     return trio.map((target, rIdx) => {
-      const distractors = (TRICKY_TWINS[target.lower] || ['x', 'o', 'm']).filter(
+      const preferred = (TRICKY_TWINS[target.lower] || []).filter(
         (ch) => ch !== target.lower
       );
-      const base = [target.lower, distractors[0], distractors[1], distractors[2]];
-      // Deterministic rotation so correct twin isn't always in column 0
-      const rot = seededIndex(letter.upper, 4, rIdx + 11);
+      const otherLearned = learnedAll.filter((l) => l.upper !== target.upper);
+      const safeChoices: string[] = [];
+      for (const p of preferred) {
+        if (otherLearned.some((l) => l.lower === p) && !safeChoices.includes(p)) {
+          safeChoices.push(p);
+        }
+      }
+      for (const l of [...otherLearned].reverse()) {
+        if (safeChoices.length >= 3) break;
+        if (!safeChoices.includes(l.lower)) safeChoices.push(l.lower);
+      }
+      // For A (no other letters learned yet), add friendly non-letter shapes only
+      const base =
+        safeChoices.length === 0
+          ? [target.lower, EARLY_SHAPES[0], EARLY_SHAPES[1]]
+          : [target.lower, ...safeChoices.slice(0, 3)];
+      const rot = seededIndex(letter.upper, base.length, rIdx + 11);
       const options = [...base.slice(rot), ...base.slice(0, rot)];
       return { target, options };
     });
@@ -688,7 +711,9 @@ export const LetterWriteQuizPage: React.FC<{
           dir="rtl"
         >
           <p className="text-sm font-extrabold text-slate-900">
-            1. جيران الحرف! اكتب الحروف الناقصة بالترتيب الصحيح (كبير وصغير):
+            {letterIdx === 0
+              ? '1. أول حرف في الأبجدية! اكتب الحرف الكبير والصغير مرة أخرى:'
+              : '1. قطار الحروف التي تعلّمناها! اكتب الحروف الناقصة بالترتيب:'}
           </p>
 
           <div className="mt-3 grid grid-cols-2 gap-4" dir="ltr">
@@ -798,7 +823,15 @@ export const LetterWriteQuizPage: React.FC<{
                   </span>
                   <span className="font-en-display text-xl font-bold text-slate-300">→</span>
                 </div>
-                <div className="grid flex-1 max-w-[380px] grid-cols-4 gap-2.5">
+                <div
+                  className={`grid flex-1 max-w-[380px] gap-2.5 ${
+                    row.options.length === 2
+                      ? 'grid-cols-2'
+                      : row.options.length === 3
+                        ? 'grid-cols-3'
+                        : 'grid-cols-4'
+                  }`}
+                >
                   {row.options.map((opt) => {
                     const isCorrect = opt === row.target.lower;
                     const picked = twinPicked[rIdx] === opt;

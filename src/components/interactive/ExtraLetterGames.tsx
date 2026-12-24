@@ -18,9 +18,12 @@ import {
   speakEnglish,
 } from '../../utils/interactiveAudio';
 
+import { EARLY_SHAPES } from '../../utils/letterSequence';
+
 export interface ExtraGameProps {
   soundEnabled: boolean;
   calmMode: boolean;
+  letterPool?: LetterData[];
   onGameCompleted: (newStreak?: number) => void;
 }
 
@@ -37,25 +40,35 @@ function shuffle<T>(items: T[]): T[] {
 export const AlphabetTrainGame: React.FC<ExtraGameProps> = ({
   soundEnabled,
   calmMode,
+  letterPool,
   onGameCompleted,
 }) => {
+  const pool = letterPool && letterPool.length > 0 ? letterPool : ALPHABET;
+  const poolKey = pool.map((l) => l.upper).join('');
   const [round, setRound] = useState(0);
   const [score, setScore] = useState(0);
   const [status, setStatus] = useState<'idle' | 'right' | 'wrong'>('idle');
   const [useLower, setUseLower] = useState(false);
 
   const puzzle = useMemo(() => {
-    const startIdx = Math.floor(Math.random() * (ALPHABET.length - 4));
-    const slice = ALPHABET.slice(startIdx, startIdx + 4);
-    const gapPos = 1 + Math.floor(Math.random() * 2); // gap in car 2 or 3 for crystal clear context
+    const trainLen = Math.min(4, pool.length);
+    const maxStart = Math.max(0, pool.length - trainLen);
+    const startIdx = maxStart > 0 ? Math.floor(Math.random() * (maxStart + 1)) : 0;
+    const slice = pool.slice(startIdx, startIdx + trainLen);
+    const gapPos =
+      trainLen >= 4
+        ? 1 + Math.floor(Math.random() * 2)
+        : trainLen >= 2
+          ? trainLen - 1
+          : 0;
     const target = slice[gapPos];
-    const distractors = shuffle(
-      ALPHABET.filter((l) => !slice.some((s) => s.upper === l.upper))
-    ).slice(0, 3);
+    const outsidePool = pool.filter((l) => !slice.some((s) => s.upper === l.upper));
+    const insideOther = slice.filter((l) => l.upper !== target.upper);
+    const distractors = shuffle([...outsidePool, ...insideOther]).slice(0, 3);
     const options = shuffle([target, ...distractors]);
     return { slice, gapPos, target, options };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [round]);
+  }, [round, poolKey]);
 
   const showChar = (l: LetterData) => (useLower ? l.lower : l.upper);
 
@@ -96,7 +109,9 @@ export const AlphabetTrainGame: React.FC<ExtraGameProps> = ({
             <TrainFront className="h-5 w-5" />
           </span>
           <div>
-            <h3 className="text-base font-extrabold text-slate-900">قطار الترتيب (A–Z)</h3>
+            <h3 className="text-base font-extrabold text-slate-900">
+              قطار الترتيب ({pool[0].upper}–{pool[pool.length - 1].upper})
+            </h3>
             <p className="text-xs font-semibold text-slate-500">
               اختر الحرف الناقص لإكمال عربات القطار بالترتيب الصحيح!
             </p>
@@ -198,19 +213,22 @@ export const AlphabetTrainGame: React.FC<ExtraGameProps> = ({
 export const FirstLetterGame: React.FC<ExtraGameProps> = ({
   soundEnabled,
   calmMode,
+  letterPool,
   onGameCompleted,
 }) => {
+  const pool = letterPool && letterPool.length > 0 ? letterPool : ALPHABET;
+  const poolKey = pool.map((l) => l.upper).join('');
   const [round, setRound] = useState(0);
   const [score, setScore] = useState(0);
   const [status, setStatus] = useState<'idle' | 'right' | 'wrong'>('idle');
 
   const item = useMemo(() => {
-    const shuffled = shuffle(ALPHABET);
+    const shuffled = shuffle(pool);
     const target = shuffled[0];
-    const options = shuffle([target, shuffled[1], shuffled[2], shuffled[3]]);
+    const options = shuffle(shuffled.slice(0, Math.min(4, shuffled.length)));
     return { target, options };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [round]);
+  }, [round, poolKey]);
 
   const handlePick = (opt: LetterData) => {
     if (status === 'right') return;
@@ -347,21 +365,52 @@ const CONFUSABLE_SETS = [
 export const ConfusableLettersGame: React.FC<ExtraGameProps> = ({
   soundEnabled,
   calmMode,
+  letterPool,
   onGameCompleted,
 }) => {
+  const pool = letterPool && letterPool.length > 0 ? letterPool : ALPHABET;
+  const poolKey = pool.map((l) => l.upper).join('');
+  const poolLowerSet = useMemo(() => new Set(pool.map((l) => l.lower)), [pool]);
+  const availableSets = useMemo(
+    () =>
+      CONFUSABLE_SETS.map((set) => ({
+        ...set,
+        chars: set.chars.filter((ch) => poolLowerSet.has(ch)),
+      })).filter((set) => set.chars.length >= 2),
+    [poolLowerSet]
+  );
+
   const [round, setRound] = useState(0);
   const [score, setScore] = useState(0);
   const [status, setStatus] = useState<'idle' | 'right' | 'wrong'>('idle');
   const [showTip, setShowTip] = useState(calmMode);
 
   const challenge = useMemo(() => {
-    const group = CONFUSABLE_SETS[round % CONFUSABLE_SETS.length];
+    if (availableSets.length === 0) return null;
+    const group = availableSets[round % availableSets.length];
     const targetChar = group.chars[Math.floor(Math.random() * group.chars.length)];
     const targetData = ALPHABET.find((l) => l.lower === targetChar)!;
     const options = shuffle(group.chars);
     return { group, targetChar, targetData, options };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [round]);
+  }, [round, poolKey]);
+
+  if (!challenge) {
+    return (
+      <div className="rounded-3xl border-2 border-teal-200 bg-white p-6 text-center shadow-sm space-y-2">
+        <h3 className="text-lg font-extrabold text-slate-900">
+          تحدّي الحروف المتشابهة (b / d · p / q · m / w)
+        </h3>
+        <p className="mx-auto max-w-md text-sm font-semibold text-slate-600">
+          حرصاً على عدم إظهار حروف لم يدرسها الطفل بعد، تُفتح هذه اللعبة تلقائياً عند اختيار نطاق يصل إلى حرف{' '}
+          <strong dir="ltr" className="font-en-display text-teal-700">D</strong> (للمقارنة بين{' '}
+          <span dir="ltr" className="font-en-display">b / d</span>) أو حرف{' '}
+          <strong dir="ltr" className="font-en-display text-teal-700">N</strong> (للمقارنة بين{' '}
+          <span dir="ltr" className="font-en-display">m / n</span>).
+        </p>
+      </div>
+    );
+  }
 
   const handlePick = (ch: string) => {
     if (status === 'right') return;
@@ -480,29 +529,44 @@ const BALLOON_COLORS = ['#E11D48', '#0284C7', '#059669', '#7C3AED', '#F59E0B', '
 export const BalloonPopGame: React.FC<ExtraGameProps> = ({
   soundEnabled,
   calmMode,
+  letterPool,
   onGameCompleted,
 }) => {
+  const pool = letterPool && letterPool.length > 0 ? letterPool : ALPHABET;
+  const poolKey = pool.map((l) => l.upper).join('');
   const [round, setRound] = useState(0);
   const [popped, setPopped] = useState<number[]>([]);
   const [wrongIdx, setWrongIdx] = useState<number | null>(null);
   const [wins, setWins] = useState(0);
 
   const stage = useMemo(() => {
-    const shuffled = shuffle(ALPHABET);
+    const shuffled = shuffle(pool);
     const target = shuffled[0];
-    const distractors = shuffled.slice(1, 6);
+    const otherLearned = shuffled.slice(1);
+    const distractorItems: { ch: string; isTarget: boolean }[] = [];
+    for (let i = 0; i < 5; i++) {
+      if (otherLearned.length > 0) {
+        const d = otherLearned[i % otherLearned.length];
+        distractorItems.push({
+          ch: i % 2 === 0 ? d.upper : d.lower,
+          isTarget: false,
+        });
+      } else {
+        distractorItems.push({
+          ch: EARLY_SHAPES[i % EARLY_SHAPES.length],
+          isTarget: false,
+        });
+      }
+    }
     const balloons = shuffle([
       { ch: target.upper, isTarget: true },
       { ch: target.lower, isTarget: true },
       { ch: target.upper, isTarget: true },
-      ...distractors.map((d, i) => ({
-        ch: i % 2 === 0 ? d.upper : d.lower,
-        isTarget: false,
-      })),
+      ...distractorItems,
     ]).map((b, idx) => ({ ...b, color: BALLOON_COLORS[idx % BALLOON_COLORS.length] }));
     return { target, balloons, totalTargets: 3 };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [round]);
+  }, [round, poolKey]);
 
   const handlePop = (idx: number, isTarget: boolean) => {
     if (popped.includes(idx)) return;

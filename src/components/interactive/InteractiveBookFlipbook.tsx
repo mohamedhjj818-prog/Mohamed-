@@ -247,14 +247,15 @@ export const InteractiveBookFlipbook: React.FC<InteractiveBookFlipbookProps> = (
   const renderPage = (page: BookPageMeta) => {
     switch (page.kind) {
       case 'cover':
-        return <CoverPage settings={settings} isPrint={false} totalPages={totalPages} />;
+        return <CoverPage key={page.id} settings={settings} isPrint={false} totalPages={totalPages} />;
       case 'guide':
-        return <GuidePage pageNumber={page.pageNumber} totalPages={totalPages} settings={settings} isPrint={false} />;
+        return <GuidePage key={page.id} pageNumber={page.pageNumber} totalPages={totalPages} settings={settings} isPrint={false} />;
       case 'guide-eg':
-        return <EgyptianGuidePage pageNumber={page.pageNumber} totalPages={totalPages} settings={settings} isPrint={false} />;
+        return <EgyptianGuidePage key={page.id} pageNumber={page.pageNumber} totalPages={totalPages} settings={settings} isPrint={false} />;
       case 'chart':
         return (
           <AlphabetChartPage
+            key={page.id}
             pageNumber={page.pageNumber}
             totalPages={totalPages}
             settings={settings}
@@ -264,10 +265,11 @@ export const InteractiveBookFlipbook: React.FC<InteractiveBookFlipbookProps> = (
           />
         );
       case 'progress':
-        return <ProgressMapPage pageNumber={page.pageNumber} totalPages={totalPages} settings={settings} isPrint={false} />;
+        return <ProgressMapPage key={page.id} pageNumber={page.pageNumber} totalPages={totalPages} settings={settings} isPrint={false} />;
       case 'letter-color':
         return (
           <LetterLearnColorPage
+            key={page.id}
             letter={page.letter!}
             pageNumber={page.pageNumber}
             totalPages={totalPages}
@@ -283,6 +285,7 @@ export const InteractiveBookFlipbook: React.FC<InteractiveBookFlipbookProps> = (
       case 'letter-trace':
         return (
           <LetterFullTracingPage
+            key={page.id}
             letter={page.letter!}
             pageNumber={page.pageNumber}
             totalPages={totalPages}
@@ -298,6 +301,7 @@ export const InteractiveBookFlipbook: React.FC<InteractiveBookFlipbookProps> = (
       case 'letter-maze':
         return (
           <LetterMazeHuntPage
+            key={page.id}
             letter={page.letter!}
             pageNumber={page.pageNumber}
             totalPages={totalPages}
@@ -308,6 +312,7 @@ export const InteractiveBookFlipbook: React.FC<InteractiveBookFlipbookProps> = (
       case 'letter-match':
         return (
           <LetterColorMatchPage
+            key={page.id}
             letter={page.letter!}
             pageNumber={page.pageNumber}
             totalPages={totalPages}
@@ -327,16 +332,17 @@ export const InteractiveBookFlipbook: React.FC<InteractiveBookFlipbookProps> = (
           />
         );
       case 'group-activity':
-        return <GroupActivityPage groupId={page.groupId!} pageNumber={page.pageNumber} totalPages={totalPages} settings={settings} isPrint={false} />;
+        return <GroupActivityPage key={page.id} groupId={page.groupId!} pageNumber={page.pageNumber} totalPages={totalPages} settings={settings} isPrint={false} />;
       case 'extra-activity':
-        return <ExtraActivityPage groupId={page.groupId!} pageNumber={page.pageNumber} totalPages={totalPages} settings={settings} isPrint={false} />;
+        return <ExtraActivityPage key={page.id} groupId={page.groupId!} pageNumber={page.pageNumber} totalPages={totalPages} settings={settings} isPrint={false} />;
       case 'group-review':
-        return <GroupReviewTestPage groupId={page.groupId!} pageNumber={page.pageNumber} totalPages={totalPages} settings={settings} isPrint={false} />;
+        return <GroupReviewTestPage key={page.id} groupId={page.groupId!} pageNumber={page.pageNumber} totalPages={totalPages} settings={settings} isPrint={false} />;
       case 'color-poster':
-        return <AlphabetColoringPosterPage pageNumber={page.pageNumber} totalPages={totalPages} settings={settings} isPrint={false} />;
+        return <AlphabetColoringPosterPage key={page.id} pageNumber={page.pageNumber} totalPages={totalPages} settings={settings} isPrint={false} />;
       case 'drawing':
         return (
           <CreativeDrawingPage
+            key={page.id}
             settings={settings}
             pageNumber={page.pageNumber}
             totalPages={totalPages}
@@ -349,25 +355,25 @@ export const InteractiveBookFlipbook: React.FC<InteractiveBookFlipbookProps> = (
           />
         );
       case 'final-match':
-        return <FinalMatchingAZPage pageNumber={page.pageNumber} totalPages={totalPages} settings={settings} />;
+        return <FinalMatchingAZPage key={page.id} pageNumber={page.pageNumber} totalPages={totalPages} settings={settings} isPrint={false} />;
       case 'final-maze':
-        return <FinalGrandMazeAZPage pageNumber={page.pageNumber} totalPages={totalPages} settings={settings} isPrint={false} />;
+        return <FinalGrandMazeAZPage key={page.id} pageNumber={page.pageNumber} totalPages={totalPages} settings={settings} isPrint={false} />;
       case 'final-neighbors':
-        return <FinalNeighborsPicturesPage pageNumber={page.pageNumber} totalPages={totalPages} settings={settings} isPrint={false} />;
+        return <FinalNeighborsPicturesPage key={page.id} pageNumber={page.pageNumber} totalPages={totalPages} settings={settings} isPrint={false} />;
       case 'test-train':
-        return <FullTrainTestPage settings={settings} pageNumber={page.pageNumber} totalPages={totalPages} isPrint={false} />;
+        return <FullTrainTestPage key={page.id} settings={settings} pageNumber={page.pageNumber} totalPages={totalPages} isPrint={false} />;
       case 'test-quiz':
-        return <FinalQuizPage settings={settings} pageNumber={page.pageNumber} totalPages={totalPages} isPrint={false} />;
+        return <FinalQuizPage key={page.id} settings={settings} pageNumber={page.pageNumber} totalPages={totalPages} isPrint={false} />;
       case 'certificate':
-        return <CertificatePage settings={settings} isPrint={false} />;
+        return <CertificatePage key={page.id} settings={settings} isPrint={false} />;
       case 'memory':
-        return <MemoryNotesPage pageNumber={page.pageNumber} totalPages={totalPages} settings={settings} isPrint={false} />;
+        return <MemoryNotesPage key={page.id} pageNumber={page.pageNumber} totalPages={totalPages} settings={settings} isPrint={false} />;
       case 'part2':
-        return <Part2AnnouncementPage pageNumber={page.pageNumber} totalPages={totalPages} settings={settings} isPrint={false} />;
+        return <Part2AnnouncementPage key={page.id} pageNumber={page.pageNumber} totalPages={totalPages} settings={settings} isPrint={false} />;
       case 'part2-eg':
-        return <EgyptianPart2Page pageNumber={page.pageNumber} totalPages={totalPages} settings={settings} isPrint={false} />;
+        return <EgyptianPart2Page key={page.id} pageNumber={page.pageNumber} totalPages={totalPages} settings={settings} isPrint={false} />;
       case 'back-cover':
-        return <BackCoverPage settings={settings} totalPages={totalPages} showQr={false} />;
+        return <BackCoverPage key={page.id} settings={settings} totalPages={totalPages} showQr={false} />;
     }
   };
 
@@ -521,6 +527,11 @@ export const InteractiveBookFlipbook: React.FC<InteractiveBookFlipbookProps> = (
           <div
             onPointerDown={(e) => {
               if (isDrawable && tracingEnabled) return;
+              const target = e.target as HTMLElement | null;
+              if (target?.closest('button, input, textarea, select, canvas, [data-interactive-match], [data-no-flip]')) {
+                swipeStartRef.current = null;
+                return;
+              }
               swipeStartRef.current = { x: e.clientX, y: e.clientY };
             }}
             onPointerUp={(e) => {
@@ -537,7 +548,7 @@ export const InteractiveBookFlipbook: React.FC<InteractiveBookFlipbookProps> = (
               swipeStartRef.current = null;
             }}
             className={`relative m-auto shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-[0_18px_46px_-14px_rgba(15,23,42,0.28)] ${
-              isDrawable && tracingEnabled ? '' : 'touch-pan-y select-none'
+              isDrawable && tracingEnabled ? '' : 'touch-pan-y'
             }`}
             style={{ width: `${sheetW}px`, height: `${sheetH}px` }}
           >

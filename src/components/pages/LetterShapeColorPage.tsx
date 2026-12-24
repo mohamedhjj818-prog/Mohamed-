@@ -4,6 +4,7 @@ import { ALPHABET, ALPHABET_GROUPS, type LetterData } from '../../data/alphabet'
 import { LetterIllustration } from '../LetterIllustration';
 import { formatLetterSpeech, playPop, playSuccess, speakEnglish } from '../../utils/interactiveAudio';
 import type { BookSettings } from './CoverPage';
+import { getPreviousLetters } from '../../utils/letterSequence';
 
 interface ShapeMeta {
   nameAr: string;
@@ -414,10 +415,11 @@ export const LetterShapeColorPage: React.FC<{
   const shapeMeta = LETTER_SHAPES[letter.upper] || LETTER_SHAPES.A;
   const letterIdx = ALPHABET.findIndex((a) => a.upper === letter.upper);
 
-  // Pick 2 neighbor distractor letters (letters only!)
+  // Strictly progressive distractors: ONLY previously learned letters!
   const { legend, items, counts } = useMemo(() => {
-    const d1 = ALPHABET[(letterIdx + 1) % ALPHABET.length];
-    const d2 = ALPHABET[(letterIdx + 2) % ALPHABET.length];
+    const prevLetters = getPreviousLetters(letter.upper);
+    const prev1 = prevLetters.length >= 1 ? prevLetters[prevLetters.length - 1] : null;
+    const prev2 = prevLetters.length >= 2 ? prevLetters[prevLetters.length - 2] : null;
     const startColor = letterIdx % COLOR_SWATCHES.length;
     const c1 = COLOR_SWATCHES[startColor];
     const c2 = COLOR_SWATCHES[(startColor + 1) % COLOR_SWATCHES.length];
@@ -427,17 +429,31 @@ export const LetterShapeColorPage: React.FC<{
     const key = [
       { char: letter.upper, color: c1.hex, colorName: c1.nameAr, isTarget: true },
       { char: letter.lower, color: c2.hex, colorName: c2.nameAr, isTarget: true },
-      { char: d1.upper, color: c3.hex, colorName: c3.nameAr, isTarget: false },
-      { char: d2.lower, color: c4.hex, colorName: c4.nameAr, isTarget: false },
     ];
+    if (prev1) {
+      key.push({ char: prev1.upper, color: c3.hex, colorName: c3.nameAr, isTarget: false });
+    }
+    if (prev2) {
+      key.push({ char: prev2.lower, color: c4.hex, colorName: c4.nameAr, isTarget: false });
+    }
 
-    // Exactly 12 balanced items: 3 of each OR 4,3,3,2 shuffled deterministically per letter
-    const pool = [
-      letter.upper, letter.upper, letter.upper, letter.upper,
-      letter.lower, letter.lower, letter.lower,
-      d1.upper, d1.upper, d1.upper,
-      d2.lower, d2.lower,
-    ];
+    // Exactly 12 balanced items split strictly among learned letters in `key`
+    const pool: string[] = [];
+    if (!prev1) {
+      // Letter A: 6 uppercase + 6 lowercase = 12
+      pool.push(...Array(6).fill(letter.upper), ...Array(6).fill(letter.lower));
+    } else if (!prev2) {
+      // Letter B: 4 B + 4 b + 4 A = 12
+      pool.push(...Array(4).fill(letter.upper), ...Array(4).fill(letter.lower), ...Array(4).fill(prev1.upper));
+    } else {
+      // Letters C..Z: 4 target upper, 3 target lower, 3 prev1 upper, 2 prev2 lower = 12
+      pool.push(
+        letter.upper, letter.upper, letter.upper, letter.upper,
+        letter.lower, letter.lower, letter.lower,
+        prev1.upper, prev1.upper, prev1.upper,
+        prev2.lower, prev2.lower
+      );
+    }
     // Deterministic Fisher-Yates shuffle
     for (let i = pool.length - 1; i > 0; i--) {
       const j = seededHash(letter.upper, i + 17) % (i + 1);
@@ -551,7 +567,16 @@ export const LetterShapeColorPage: React.FC<{
             <Palette className="h-4 w-4 shrink-0" style={{ color: letter.color }} />
             <span>دليل الألوان: لوّن كل حرف باللون المخصّص له!</span>
           </div>
-          <div className="grid grid-cols-4 gap-2.5" dir="ltr">
+          <div
+            className={`grid gap-2.5 ${
+              legend.length === 2
+                ? 'grid-cols-2'
+                : legend.length === 3
+                  ? 'grid-cols-3'
+                  : 'grid-cols-4'
+            }`}
+            dir="ltr"
+          >
             {legend.map((entry) => {
               const selected = !isPrint && activeColor === entry.color;
               return (
@@ -622,7 +647,16 @@ export const LetterShapeColorPage: React.FC<{
             <p className="mb-1.5 text-[11px] font-extrabold text-slate-700">
               كم {shapeMeta.nameAr} لوّنت من كل حرف؟ اكتب الرقم:
             </p>
-            <div className="grid grid-cols-4 gap-2" dir="ltr">
+            <div
+              className={`grid gap-2 ${
+                legend.length === 2
+                  ? 'grid-cols-2'
+                  : legend.length === 3
+                    ? 'grid-cols-3'
+                    : 'grid-cols-4'
+              }`}
+              dir="ltr"
+            >
               {legend.map((entry) => (
                 <div
                   key={entry.char}

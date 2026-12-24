@@ -51,7 +51,7 @@ app.post('/api/tts', async (req, res) => {
       return;
     }
 
-    const safeScript = rawScript.slice(0, 700);
+    const safeScript = rawScript.slice(0, 1200);
     const cacheKey = `${voiceMode}::${language}::${safeScript}`;
     const cached = ttsCache.get(cacheKey);
     if (cached) {

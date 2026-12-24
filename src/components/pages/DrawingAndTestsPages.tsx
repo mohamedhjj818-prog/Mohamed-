@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Award, CheckCircle2, Star } from 'lucide-react';
+import { Award, CheckCircle2, RotateCcw, Star } from 'lucide-react';
 import { ALPHABET, BOOK_IMAGES, LETTER_MAP } from '../../data/alphabet';
 import { LetterIllustration } from '../LetterIllustration';
 import { TracingCanvas } from '../TracingCanvas';
@@ -141,6 +141,7 @@ export const FullTrainTestPage: React.FC<{
 }> = ({ settings, pageNumber = 67, totalPages = 69, isPrint = false }) => {
   const missingSet = new Set([1, 3, 5, 7, 10, 12, 14, 16, 18, 20, 22, 24]); // 12 blanks
   const [vals, setVals] = useState<Record<number, string>>({});
+  const [vowelVals, setVowelVals] = useState<Record<string, string>>({});
 
   const rows = [
     ALPHABET.slice(0, 6),
@@ -252,13 +253,36 @@ export const FullTrainTestPage: React.FC<{
             نشاط إضافي: اكتب الحروف المتحركة الخمسة (Vowels) داخل المربعات:
           </p>
           <div dir="ltr" className="mt-3 grid grid-cols-5 gap-3">
-            {['A', 'E', 'I', 'O', 'U'].map((v) => (
-              <div key={v} className="writing-rules flex h-14 items-center justify-center rounded-md bg-white">
-                <span className={`font-en-display text-3xl font-bold ${isPrint && settings.showAnswersInPrint ? 'text-emerald-700' : 'text-transparent'}`}>
-                  {v}
-                </span>
-              </div>
-            ))}
+            {['A', 'E', 'I', 'O', 'U'].map((v) => {
+              const typed = vowelVals[v] || '';
+              const ok = typed.toUpperCase() === v;
+              return (
+                <div key={v} className="writing-rules flex h-14 items-center justify-center rounded-md bg-white">
+                  {isPrint ? (
+                    <span className={`font-en-display text-3xl font-bold ${settings.showAnswersInPrint ? 'text-emerald-700' : 'text-transparent'}`}>
+                      {v}
+                    </span>
+                  ) : (
+                    <input
+                      type="text"
+                      maxLength={1}
+                      value={typed}
+                      onChange={(e) =>
+                        setVowelVals((p) => ({ ...p, [v]: e.target.value.slice(-1).toUpperCase() }))
+                      }
+                      placeholder="?"
+                      className={`font-en-display h-11 w-14 rounded-lg border-2 border-dashed text-center text-3xl font-bold uppercase outline-none focus:ring-2 focus:ring-amber-400 ${
+                        ok
+                          ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
+                          : typed
+                            ? 'border-rose-400 bg-rose-50 text-rose-700'
+                            : 'border-slate-300 bg-transparent text-slate-900 placeholder:text-slate-300'
+                      }`}
+                    />
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
 
@@ -280,6 +304,12 @@ export const FinalQuizPage: React.FC<{
 }> = ({ settings, pageNumber = 68, totalPages = 69, isPrint = false }) => {
   const pairItems = ['B', 'D', 'G', 'M', 'Q', 'R'];
   const pictureQuiz = ['A', 'C', 'F', 'L', 'P', 'S'];
+  const [lowerAns, setLowerAns] = useState<Record<string, string>>({});
+  const [airAns, setAirAns] = useState<Record<string, string>>({});
+  const [fishAns, setFishAns] = useState<Record<string, string>>({});
+  const [picAns, setPicAns] = useState<Record<string, string>>({});
+  const [dictAns, setDictAns] = useState<[string, string]>(['', '']);
+  const [stars, setStars] = useState(0);
 
   return (
     <div className="a4-sheet flex flex-col bg-[#F5F3FF] px-7 py-6 print-page-break">
@@ -295,9 +325,28 @@ export const FinalQuizPage: React.FC<{
               اختبار متكامل للمعلم أو ولي الأمر لتقييم حفظ الحروف ونطقها وكتابتها.
             </p>
           </div>
-          <div className="rounded-xl border-2 border-violet-300 bg-violet-50 px-4 py-2 text-center">
-            <p className="text-[10px] font-bold text-violet-700">النتيجة · Total</p>
-            <p dir="ltr" className="font-en-display text-2xl font-bold text-violet-900">___ / 20</p>
+          <div className="flex flex-col items-end gap-1.5">
+            <div className="rounded-xl border-2 border-violet-300 bg-violet-50 px-4 py-2 text-center">
+              <p className="text-[10px] font-bold text-violet-700">النتيجة · Total</p>
+              <p dir="ltr" className="font-en-display text-2xl font-bold text-violet-900">___ / 20</p>
+            </div>
+            {!isPrint && (
+              <button
+                type="button"
+                onClick={() => {
+                  setLowerAns({});
+                  setAirAns({});
+                  setFishAns({});
+                  setPicAns({});
+                  setDictAns(['', '']);
+                  setStars(0);
+                }}
+                className="no-print flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+              >
+                <RotateCcw className="h-3 w-3" />
+                <span>إعادة الاختبار</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -309,12 +358,33 @@ export const FinalQuizPage: React.FC<{
           <div dir="ltr" className="mt-3 grid grid-cols-6 gap-2.5">
             {pairItems.map((ch) => {
               const info = LETTER_MAP[ch];
+              const typed = lowerAns[ch] || '';
+              const ok = typed === info.lower;
               return (
                 <div key={ch} className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white py-2.5">
                   <span className="font-en-display text-3xl font-bold" style={{ color: info.color }}>{ch}</span>
-                  <span className="flex h-10 w-10 items-center justify-center rounded-lg border-2 border-dashed border-slate-400 font-en-display text-2xl font-bold text-emerald-700">
-                    {isPrint && settings.showAnswersInPrint ? info.lower : ''}
-                  </span>
+                  {isPrint ? (
+                    <span className="flex h-10 w-10 items-center justify-center rounded-lg border-2 border-dashed border-slate-400 font-en-display text-2xl font-bold text-emerald-700">
+                      {settings.showAnswersInPrint ? info.lower : ''}
+                    </span>
+                  ) : (
+                    <input
+                      type="text"
+                      maxLength={1}
+                      value={typed}
+                      onChange={(e) =>
+                        setLowerAns((p) => ({ ...p, [ch]: e.target.value.slice(-1).toLowerCase() }))
+                      }
+                      placeholder="?"
+                      className={`font-en-display h-10 w-10 rounded-lg border-2 border-dashed text-center text-2xl font-bold lowercase outline-none focus:ring-2 focus:ring-violet-400 ${
+                        ok
+                          ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
+                          : typed
+                            ? 'border-rose-400 bg-rose-50 text-rose-700'
+                            : 'border-slate-400 text-slate-900 placeholder:text-slate-300'
+                      }`}
+                    />
+                  )}
                 </div>
               );
             })}
@@ -328,18 +398,40 @@ export const FinalQuizPage: React.FC<{
               2. أكمل الحروف الناقصة في الطائرة (3 درجات):
             </p>
             <div dir="ltr" className="mt-3 flex items-center justify-between gap-1.5">
-              {['E', 'F', 'G', 'H', 'I'].map((ch, idx) => (
-                <div
-                  key={ch}
-                  className="font-en-display flex h-12 w-12 items-center justify-center rounded-full border-2 border-sky-300 bg-white text-2xl font-bold"
-                >
-                  {idx === 1 || idx === 3 || idx === 4
-                    ? isPrint && settings.showAnswersInPrint
-                      ? ch
-                      : ''
-                    : ch}
-                </div>
-              ))}
+              {['E', 'F', 'G', 'H', 'I'].map((ch, idx) => {
+                const isBlank = idx === 1 || idx === 3 || idx === 4;
+                const typed = airAns[ch] || '';
+                const ok = typed.toUpperCase() === ch;
+                return (
+                  <div
+                    key={ch}
+                    className="font-en-display flex h-12 w-12 items-center justify-center rounded-full border-2 border-sky-300 bg-white text-2xl font-bold"
+                  >
+                    {isBlank && !isPrint ? (
+                      <input
+                        type="text"
+                        maxLength={1}
+                        value={typed}
+                        onChange={(e) =>
+                          setAirAns((p) => ({ ...p, [ch]: e.target.value.slice(-1).toUpperCase() }))
+                        }
+                        placeholder="?"
+                        className={`font-en-display h-full w-full rounded-full text-center text-2xl font-bold uppercase outline-none focus:ring-2 focus:ring-sky-400 ${
+                          ok
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : typed
+                              ? 'bg-rose-50 text-rose-700'
+                              : 'text-slate-900 placeholder:text-slate-300'
+                        }`}
+                      />
+                    ) : isBlank ? (
+                      settings.showAnswersInPrint ? ch : ''
+                    ) : (
+                      ch
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
 
@@ -348,18 +440,40 @@ export const FinalQuizPage: React.FC<{
               3. أكمل الحروف الناقصة في السمكة (3 درجات):
             </p>
             <div dir="ltr" className="mt-3 flex items-center justify-between gap-1.5">
-              {['V', 'W', 'X', 'Y', 'Z'].map((ch, idx) => (
-                <div
-                  key={ch}
-                  className="font-en-display flex h-12 w-12 items-center justify-center rounded-xl border-2 border-dashed border-teal-400 bg-white text-2xl font-bold"
-                >
-                  {idx === 1 || idx === 2 || idx === 4
-                    ? isPrint && settings.showAnswersInPrint
-                      ? ch
-                      : ''
-                    : ch}
-                </div>
-              ))}
+              {['V', 'W', 'X', 'Y', 'Z'].map((ch, idx) => {
+                const isBlank = idx === 1 || idx === 2 || idx === 4;
+                const typed = fishAns[ch] || '';
+                const ok = typed.toUpperCase() === ch;
+                return (
+                  <div
+                    key={ch}
+                    className="font-en-display flex h-12 w-12 items-center justify-center rounded-xl border-2 border-dashed border-teal-400 bg-white text-2xl font-bold"
+                  >
+                    {isBlank && !isPrint ? (
+                      <input
+                        type="text"
+                        maxLength={1}
+                        value={typed}
+                        onChange={(e) =>
+                          setFishAns((p) => ({ ...p, [ch]: e.target.value.slice(-1).toUpperCase() }))
+                        }
+                        placeholder="?"
+                        className={`font-en-display h-full w-full rounded-xl text-center text-2xl font-bold uppercase outline-none focus:ring-2 focus:ring-teal-400 ${
+                          ok
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : typed
+                              ? 'bg-rose-50 text-rose-700'
+                              : 'text-slate-900 placeholder:text-slate-300'
+                        }`}
+                      />
+                    ) : isBlank ? (
+                      settings.showAnswersInPrint ? ch : ''
+                    ) : (
+                      ch
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -372,12 +486,33 @@ export const FinalQuizPage: React.FC<{
           <div dir="ltr" className="mt-3 grid grid-cols-6 gap-2.5">
             {pictureQuiz.map((ch) => {
               const info = LETTER_MAP[ch];
+              const typed = picAns[ch] || '';
+              const ok = typed.toUpperCase() === ch;
               return (
                 <div key={ch} className="flex flex-col items-center gap-2 rounded-2xl border p-2.5" style={{ backgroundColor: info.softBg, borderColor: info.borderHex }}>
                   <LetterIllustration letter={ch} size={50} animated={!isPrint} />
-                  <span className="flex h-10 w-10 items-center justify-center rounded-lg border-2 border-dashed border-slate-400 bg-white font-en-display text-2xl font-bold text-emerald-700">
-                    {isPrint && settings.showAnswersInPrint ? ch : ''}
-                  </span>
+                  {isPrint ? (
+                    <span className="flex h-10 w-10 items-center justify-center rounded-lg border-2 border-dashed border-slate-400 bg-white font-en-display text-2xl font-bold text-emerald-700">
+                      {settings.showAnswersInPrint ? ch : ''}
+                    </span>
+                  ) : (
+                    <input
+                      type="text"
+                      maxLength={1}
+                      value={typed}
+                      onChange={(e) =>
+                        setPicAns((p) => ({ ...p, [ch]: e.target.value.slice(-1).toUpperCase() }))
+                      }
+                      placeholder="?"
+                      className={`font-en-display h-10 w-10 rounded-lg border-2 border-dashed text-center text-2xl font-bold uppercase outline-none focus:ring-2 focus:ring-violet-400 ${
+                        ok
+                          ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
+                          : typed
+                            ? 'border-rose-400 bg-rose-50 text-rose-700'
+                            : 'border-slate-400 bg-white text-slate-900 placeholder:text-slate-300'
+                      }`}
+                    />
+                  )}
                 </div>
               );
             })}
@@ -390,12 +525,26 @@ export const FinalQuizPage: React.FC<{
             5. الإملاء السمعي — ينطق المعلم حرفين ويكتبهما الطالب (درجتان):
           </p>
           <div dir="ltr" className="mt-3 grid grid-cols-2 gap-4">
-            <div className="writing-rules flex h-16 items-center justify-center rounded-md bg-white px-4">
-              <span className="font-en-kid text-xs font-bold text-slate-300">Letter 1</span>
-            </div>
-            <div className="writing-rules flex h-16 items-center justify-center rounded-md bg-white px-4">
-              <span className="font-en-kid text-xs font-bold text-slate-300">Letter 2</span>
-            </div>
+            {[0, 1].map((idx) => (
+              <div key={idx} className="writing-rules flex h-16 items-center justify-center rounded-md bg-white px-4">
+                {isPrint ? (
+                  <span className="font-en-kid text-xs font-bold text-slate-300">Letter {idx + 1}</span>
+                ) : (
+                  <input
+                    type="text"
+                    maxLength={2}
+                    value={dictAns[idx]}
+                    onChange={(e) => {
+                      const next: [string, string] = [...dictAns];
+                      next[idx] = e.target.value;
+                      setDictAns(next);
+                    }}
+                    placeholder={`Letter ${idx + 1}`}
+                    className="font-en-display h-12 w-full bg-transparent text-center text-3xl font-bold text-violet-800 outline-none placeholder:font-en-kid placeholder:text-xs placeholder:text-slate-300"
+                  />
+                )}
+              </div>
+            ))}
           </div>
 
           {/* Star Rating Row */}
@@ -403,7 +552,16 @@ export const FinalQuizPage: React.FC<{
             <span className="text-xs font-bold text-violet-900">تقييم البطل (لوّن النجوم!):</span>
             <div className="flex gap-1.5 text-amber-400">
               {[1, 2, 3, 4, 5].map((n) => (
-                <Star key={n} className="h-6 w-6 stroke-amber-400 stroke-2" />
+                <button
+                  key={n}
+                  type="button"
+                  disabled={isPrint}
+                  onClick={() => setStars(n)}
+                  className={isPrint ? '' : 'cursor-pointer hover:scale-110 transition-transform'}
+                  aria-label={`${n} نجوم`}
+                >
+                  <Star className={`h-6 w-6 stroke-amber-400 stroke-2 ${!isPrint && n <= stars ? 'fill-amber-400' : ''}`} />
+                </button>
               ))}
             </div>
           </div>

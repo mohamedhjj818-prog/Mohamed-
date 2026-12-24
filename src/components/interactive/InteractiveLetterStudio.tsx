@@ -38,6 +38,11 @@ import {
   speakLetterPhonics,
 } from '../../utils/interactiveAudio';
 import { BrushLetterColoringGame } from './BrushLetterColoringGame';
+import {
+  EARLY_SHAPES,
+  getPreviousLetters,
+  getSafeDistractorLetters,
+} from '../../utils/letterSequence';
 
 interface InteractiveLetterStudioProps {
   letter: LetterData;
@@ -156,8 +161,9 @@ export const InteractiveLetterStudio: React.FC<InteractiveLetterStudioProps> = (
 
   /* ---------- TAB 3: UNIQUE SHAPE COLORING GAME ---------- */
   const { colorLegend, shapePool } = useMemo(() => {
-    const d1 = ALPHABET[(letterIdx + 1) % ALPHABET.length];
-    const d2 = ALPHABET[(letterIdx + 2) % ALPHABET.length];
+    const prevLetters = getPreviousLetters(letter.upper);
+    const prev1 = prevLetters.length >= 1 ? prevLetters[prevLetters.length - 1] : null;
+    const prev2 = prevLetters.length >= 2 ? prevLetters[prevLetters.length - 2] : null;
     const startColor = letterIdx % COLOR_SWATCHES.length;
     const c1 = COLOR_SWATCHES[startColor];
     const c2 = COLOR_SWATCHES[(startColor + 1) % COLOR_SWATCHES.length];
@@ -167,18 +173,28 @@ export const InteractiveLetterStudio: React.FC<InteractiveLetterStudioProps> = (
     const legend = [
       { char: letter.upper, color: c1.hex, colorName: c1.nameAr },
       { char: letter.lower, color: c2.hex, colorName: c2.nameAr },
-      { char: d1.upper, color: c3.hex, colorName: c3.nameAr },
-      { char: d2.lower, color: c4.hex, colorName: c4.nameAr },
     ];
-    const pool = deterministicShuffle(
-      [
+    if (prev1) legend.push({ char: prev1.upper, color: c3.hex, colorName: c3.nameAr });
+    if (prev2) legend.push({ char: prev2.lower, color: c4.hex, colorName: c4.nameAr });
+
+    let rawPool: string[];
+    if (!prev1) {
+      rawPool = [...Array(6).fill(letter.upper), ...Array(6).fill(letter.lower)];
+    } else if (!prev2) {
+      rawPool = [
+        ...Array(4).fill(letter.upper),
+        ...Array(4).fill(letter.lower),
+        ...Array(4).fill(prev1.upper),
+      ];
+    } else {
+      rawPool = [
         letter.upper, letter.upper, letter.upper,
         letter.lower, letter.lower, letter.lower,
-        d1.upper, d1.upper, d1.upper,
-        d2.lower, d2.lower, d2.lower,
-      ],
-      `interactive-color-${letter.upper}`
-    );
+        prev1.upper, prev1.upper, prev1.upper,
+        prev2.lower, prev2.lower, prev2.lower,
+      ];
+    }
+    const pool = deterministicShuffle(rawPool, `interactive-color-${letter.upper}`);
     return { colorLegend: legend, shapePool: pool };
   }, [letter.upper, letter.lower, letterIdx]);
 
@@ -231,16 +247,20 @@ export const InteractiveLetterStudio: React.FC<InteractiveLetterStudioProps> = (
 
   /* ---------- TAB 4: LETTER HUNT GAME ---------- */
   const { huntTiles, totalTargets } = useMemo(() => {
-    const d1 = ALPHABET[(letterIdx + 1) % ALPHABET.length];
-    const d2 = ALPHABET[(letterIdx + 3) % ALPHABET.length];
-    const d3 = ALPHABET[(letterIdx + 5) % ALPHABET.length];
+    const prevPool = getSafeDistractorLetters(letter.upper, 3, letter.findDistractors, letter.upper);
     const targets = [letter.upper, letter.upper, letter.upper, letter.lower, letter.lower];
-    const distractors = [
-      d1.upper, d1.lower, d2.upper, d2.lower, d3.upper, d3.lower, letter.findDistractors[1] || 'X',
-    ];
+    const distractors: string[] = [];
+    for (let i = 0; i < 7; i++) {
+      if (prevPool.length === 0) {
+        distractors.push(EARLY_SHAPES[i % EARLY_SHAPES.length]);
+      } else {
+        const d = prevPool[i % prevPool.length];
+        distractors.push(i % 2 === 0 ? d.upper : d.lower);
+      }
+    }
     const tiles = deterministicShuffle([...targets, ...distractors], `hunt-${letter.upper}`);
     return { huntTiles: tiles, totalTargets: targets.length };
-  }, [letter, letterIdx]);
+  }, [letter]);
 
   const [foundIdx, setFoundIdx] = useState<number[]>([]);
   const [wrongIdx, setWrongIdx] = useState<number | null>(null);
@@ -271,21 +291,24 @@ export const InteractiveLetterStudio: React.FC<InteractiveLetterStudioProps> = (
     }
   };
 
-  /* ---------- TAB 5: 3-QUESTION AUDIO QUIZ ---------- */
+  /* ---------- TAB 5: 3-QUESTION AUDIO QUIZ (STRICTLY LEARNED LETTERS ONLY) ---------- */
   const quizQuestions = useMemo(() => {
-    const d1 = ALPHABET[(letterIdx + 2) % ALPHABET.length];
-    const d2 = ALPHABET[(letterIdx + 4) % ALPHABET.length];
-    const d3 = ALPHABET[(letterIdx + 7) % ALPHABET.length];
+    const prevPool = getSafeDistractorLetters(letter.upper, 3, letter.findDistractors, letter.upper);
+    const upperOpts =
+      prevPool.length === 0
+        ? [letter.upper, EARLY_SHAPES[0], EARLY_SHAPES[1]]
+        : [letter.upper, ...prevPool.map((d) => d.upper)];
+    const lowerOpts =
+      prevPool.length === 0
+        ? [letter.lower, EARLY_SHAPES[0], EARLY_SHAPES[1]]
+        : [letter.lower, ...prevPool.map((d) => d.lower)];
     return [
       {
         id: 'listen',
         promptAr: 'اضغط السماعة واسمع الصوت، ثم اختر الحرف الصحيح:',
         speakText: `${letter.upper}`,
         correct: letter.upper,
-        options: deterministicShuffle(
-          [letter.upper, d1.upper, d2.upper, d3.upper],
-          `q1-${letter.upper}`
-        ),
+        options: deterministicShuffle(upperOpts, `q1-${letter.upper}`),
         showPicture: false,
       },
       {
@@ -293,10 +316,7 @@ export const InteractiveLetterStudio: React.FC<InteractiveLetterStudioProps> = (
         promptAr: `ما هو الحرف الصغير المطابق لحرف ${letter.upper} ؟`,
         speakText: letter.upper,
         correct: letter.lower,
-        options: deterministicShuffle(
-          [letter.lower, d1.lower, d2.lower, d3.lower],
-          `q2-${letter.upper}`
-        ),
+        options: deterministicShuffle(lowerOpts, `q2-${letter.upper}`),
         showPicture: false,
       },
       {
@@ -304,14 +324,11 @@ export const InteractiveLetterStudio: React.FC<InteractiveLetterStudioProps> = (
         promptAr: `بأي حرف تبدأ كلمة "${letter.arabicWord}" (${letter.word})؟`,
         speakText: letter.word,
         correct: letter.upper,
-        options: deterministicShuffle(
-          [letter.upper, d1.upper, d2.upper, d3.upper],
-          `q3-${letter.upper}`
-        ),
+        options: deterministicShuffle(upperOpts, `q3-${letter.upper}`),
         showPicture: true,
       },
     ];
-  }, [letter, letterIdx]);
+  }, [letter]);
 
   const [qStep, setQStep] = useState(0);
   const [qStatus, setQStatus] = useState<'idle' | 'right' | 'wrong'>('idle');
@@ -941,8 +958,17 @@ export const InteractiveLetterStudio: React.FC<InteractiveLetterStudioProps> = (
               </div>
             </div>
 
-            {/* 4-Color Interactive Legend */}
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4" dir="ltr">
+            {/* Progressive Interactive Color Legend (2, 3, or 4 learned letters only) */}
+            <div
+              className={`grid gap-2.5 ${
+                colorLegend.length === 2
+                  ? 'grid-cols-2'
+                  : colorLegend.length === 3
+                    ? 'grid-cols-3'
+                    : 'grid-cols-2 sm:grid-cols-4'
+              }`}
+              dir="ltr"
+            >
               {colorLegend.map((entry) => {
                 const selected = selectedSwatch === entry.color;
                 return (

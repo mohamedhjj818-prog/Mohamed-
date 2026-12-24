@@ -17,13 +17,16 @@ import type { BookSettings } from './pages/CoverPage';
 
 type VideoFormat = 'vertical' | 'square';
 type VoiceMode = 'girl' | 'child' | 'music' | 'mute';
+type VideoTemplate = 'interactive' | 'full';
 
 interface PromoVideoStudioProps {
   settings: BookSettings;
   totalPages: number;
+  initialTemplate?: VideoTemplate;
 }
 
-const DURATION_MS = 18500;
+const DURATION_FULL_MS = 18500;
+const DURATION_INTERACTIVE_MS = 28000;
 
 function base64ToUint8Array(base64: string): Uint8Array {
   const binary = window.atob(base64);
@@ -33,13 +36,24 @@ function base64ToUint8Array(base64: string): Uint8Array {
   }
   return bytes;
 }
-const SCENE_LABELS = [
+const SCENE_LABELS_FULL = [
   'الغلاف',
   'محتوى الكتاب',
   'النسخ الثلاث',
   'الجزء الثاني',
   'التواصل والحجز',
 ];
+const SCENE_LABELS_INTERACTIVE = [
+  'طفل يستخدم الكتاب',
+  'محتويات الكتاب',
+  'تتبّع ونطق حيّ',
+  'تلوين ورسم بالنقط',
+  '11 لعبة تفاعلية',
+  'النسخ والجزء الثاني',
+  'التجربة والحجز',
+];
+const SCENE_STARTS_FULL = [0, 3500, 7500, 11500, 15000];
+const SCENE_STARTS_INTERACTIVE = [0, 3600, 7600, 11800, 16000, 20200, 24200];
 
 function easeOutCubic(t: number): number {
   const c = Math.max(0, Math.min(1, t));
@@ -199,17 +213,24 @@ function startCheerfulJingle(
 export const PromoVideoStudio: React.FC<PromoVideoStudioProps> = ({
   settings,
   totalPages,
+  initialTemplate = 'interactive',
 }) => {
   const presenterName = settings.teacherName.trim() || 'Ms. Mai Elshaboury';
   const phone = settings.contactPhone?.trim() || '01022504397';
   const waUrl = buildWhatsAppUrl(phone);
 
+  const [template, setTemplate] = useState<VideoTemplate>(initialTemplate);
   const [format, setFormat] = useState<VideoFormat>('vertical');
   const [voiceMode, setVoiceMode] = useState<VoiceMode>('girl');
+
+  const interactiveScript = `أهلاً بيكم! ده كتاب ليتل ستارز إيه بي سي من تقديم ميس مي الشابوري. ${totalPages} صفحة تأسيس كاملة من إيه لـ زد، خمس أنشطة لكل حرف: تعلّم ونطق الحرف وصوته داخل الكلمة، تتبّع كبير وواضح، متاهة، توصيل، وتلوين، مع مراجعات واختبارات وشهادة بطل ودليل لولي الأمر، ومناسب جداً لأطفال صعوبات التعلّم! وفي الكتاب التفاعلي طفلك يكتب بالإصبع أو القلم، يلوّن بالفرشاة الحقيقية، يرسم حيوانات بالنقط، ويلعب ١١ لعبة ممتعة زي المتاهة والتوصيل والبالونات وقطار الترتيب! متوفر تفاعلي وورقي وبي دي إف، واستنوا الجزء التاني ليتل ستارز فونكس! للحجز واتس أب على ${phone}.`;
+  const fullScript = `أهلاً بيكم! وصل كتاب ليتل ستارز إيه بي سي، من تقديم ميس مي الشابوري! ${totalPages} صفحة تأسيس كاملة وممتعة، ومناسب جداً كمان لأطفال صعوبات التعلّم بخطوط واضحة وتدرّج هادئ، وخمس أنشطة مختلفة لكل حرف بالتلوين والتتبع والمتاهة والتوصيل والألعاب، مع اختبارات ومراجعات وشهادة بطل ودليل لولي الأمر! متوفر بنسخة رقمية تفاعلية، ونسخة ورقية، وملف بي دي إف. واستنوا قريباً الجزء التاني ليتل ستارز فونكس! للحجز والاستفسار واتس أب على ${phone}.`;
+
   const [voiceScript, setVoiceScript] = useState<string>(
-    () =>
-      `أهلاً بيكم! وصل كتاب ليتل ستارز إيه بي سي، من تقديم ميس مي الشابوري! ${totalPages} صفحة تأسيس كاملة وممتعة، ومناسب جداً كمان لأطفال صعوبات التعلّم بخطوط واضحة وتدرّج هادئ، وخمس أنشطة مختلفة لكل حرف بالتلوين والتتبع والألعاب! متوفر بنسخة رقمية تفاعلية، ونسخة ورقية، وملف بي دي إف. واستنوا قريباً الجزء التاني ليتل ستارز فونكس! للحجز والاستفسار واتس أب على ${phone}.`
+    () => (initialTemplate === 'interactive' ? interactiveScript : fullScript)
   );
+  const [browserSpeaking, setBrowserSpeaking] = useState(false);
+  const [voiceFallbackAvailable, setVoiceFallbackAvailable] = useState(false);
   const [voiceLoading, setVoiceLoading] = useState(false);
   const [voiceAudioUrl, setVoiceAudioUrl] = useState<string | null>(null);
   const [voiceCacheKey, setVoiceCacheKey] = useState<string>('');
@@ -227,10 +248,16 @@ export const PromoVideoStudio: React.FC<PromoVideoStudioProps> = ({
   const detectedMime = typeof window !== 'undefined' ? pickSupportedMimeType() : '';
   const detectedExt = detectedMime.startsWith('video/mp4') ? 'MP4' : 'WebM';
 
+  const DURATION_MS = template === 'interactive' ? DURATION_INTERACTIVE_MS : DURATION_FULL_MS;
+  const activeSceneLabels = template === 'interactive' ? SCENE_LABELS_INTERACTIVE : SCENE_LABELS_FULL;
+  const activeSceneStarts = template === 'interactive' ? SCENE_STARTS_INTERACTIVE : SCENE_STARTS_FULL;
+
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const qrWrapRef = useRef<HTMLDivElement | null>(null);
   const coverImgRef = useRef<HTMLImageElement | null>(null);
   const owlImgRef = useRef<HTMLImageElement | null>(null);
+  const childTabletImgRef = useRef<HTMLImageElement | null>(null);
+  const momChildImgRef = useRef<HTMLImageElement | null>(null);
   const qrImgRef = useRef<HTMLImageElement | null>(null);
   const rafRef = useRef<number | null>(null);
   const startTimeRef = useRef<number>(0);
@@ -309,6 +336,7 @@ export const PromoVideoStudio: React.FC<PromoVideoStudioProps> = ({
 
     stopPreviewAudio();
     setVoiceLoading(true);
+    setVoiceFallbackAvailable(false);
     try {
       const { url } = await fetchVoiceover(voiceMode);
       // Restart animated video cleanly from scene 1 in sync with voiceover
@@ -329,38 +357,78 @@ export const PromoVideoStudio: React.FC<PromoVideoStudioProps> = ({
         });
       }
     } catch (e: unknown) {
-      setErrorMsg(e instanceof Error ? e.message : 'تعذّر توليد الصوت الآن.');
+      setVoiceFallbackAvailable(true);
+      setErrorMsg(
+        e instanceof Error
+          ? `${e.message} — يمكنك الضغط على «سماع بالصوت الاحتياطي للمتصفح» بالأسفل أو استخدام الموسيقى.`
+          : 'تعذّر توليد الصوت من الخادم الآن. يمكنك استخدام الصوت الاحتياطي للمتصفح بالأسفل.'
+      );
     } finally {
       setVoiceLoading(false);
     }
+  };
+
+  const handleBrowserSpeechPreview = () => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      setErrorMsg('المتصفح الحالي لا يدعم القراءة الصوتية المباشرة.');
+      return;
+    }
+    const synth = window.speechSynthesis;
+    if (browserSpeaking) {
+      synth.cancel();
+      setBrowserSpeaking(false);
+      return;
+    }
+    stopPreviewAudio();
+    if (previewAudioElRef.current) previewAudioElRef.current.pause();
+    synth.cancel();
+
+    const text = voiceScript.trim();
+    if (!text) return;
+    const utter = new SpeechSynthesisUtterance(text);
+    const voices = synth.getVoices();
+    const arVoice =
+      voices.find((v) => v.lang.toLowerCase().startsWith('ar-eg')) ||
+      voices.find((v) => v.lang.toLowerCase().startsWith('ar'));
+    if (arVoice) utter.voice = arVoice;
+    utter.lang = arVoice?.lang || 'ar-EG';
+    utter.rate = 1.0;
+    utter.pitch = voiceMode === 'child' ? 1.2 : 1.08;
+    utter.onend = () => setBrowserSpeaking(false);
+    utter.onerror = () => setBrowserSpeaking(false);
+
+    pausedAtRef.current = 0;
+    setProgressMs(0);
+    setPlaying(true);
+    setBrowserSpeaking(true);
+    synth.speak(utter);
   };
 
   // Load images & inline QR SVG onto Image object for crisp canvas drawing
   useEffect(() => {
     let active = true;
     let loadedCount = 0;
+    const totalToLoad = 4;
     const check = () => {
       loadedCount++;
-      if (loadedCount >= 2 && active) setAssetsReady(true);
+      if (loadedCount >= totalToLoad && active) setAssetsReady(true);
     };
 
-    const cImg = new Image();
-    cImg.crossOrigin = 'anonymous';
-    cImg.onload = () => {
-      coverImgRef.current = cImg;
-      check();
+    const loadImg = (src: string, target: React.MutableRefObject<HTMLImageElement | null>) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        target.current = img;
+        check();
+      };
+      img.onerror = check;
+      img.src = src;
     };
-    cImg.onerror = check;
-    cImg.src = BOOK_IMAGES.cover;
 
-    const oImg = new Image();
-    oImg.crossOrigin = 'anonymous';
-    oImg.onload = () => {
-      owlImgRef.current = oImg;
-      check();
-    };
-    oImg.onerror = check;
-    oImg.src = BOOK_IMAGES.backCover;
+    loadImg(BOOK_IMAGES.cover, coverImgRef);
+    loadImg(BOOK_IMAGES.backCover, owlImgRef);
+    loadImg(BOOK_IMAGES.childTablet, childTabletImgRef);
+    loadImg(BOOK_IMAGES.momChildTablet, momChildImgRef);
 
     return () => {
       active = false;
@@ -480,7 +548,799 @@ export const PromoVideoStudio: React.FC<PromoVideoStudioProps> = ({
         ctx.restore();
       };
 
-      // Top Brand Header (subtle across all scenes)
+      // -------------------- INTERACTIVE BOOK FULL EXPLAINER PROMO (7 LIVE SCENES, 28s) --------------------
+      if (template === 'interactive') {
+        const iBg =
+          tMs < 3600
+            ? ['#0284C7', '#0EA5E9', '#4F46E5']
+            : tMs < 7600
+              ? ['#0F766E', '#0891B2', '#1D4ED8']
+              : tMs < 11800
+                ? ['#0369A1', '#0284C7', '#2563EB']
+                : tMs < 16000
+                  ? ['#BE185D', '#7C3AED', '#2563EB']
+                  : tMs < 20200
+                    ? ['#047857', '#0D9488', '#0284C7']
+                    : tMs < 24200
+                      ? ['#4C1D95', '#6D28D9', '#0284C7']
+                      : ['#0369A1', '#2563EB', '#1E3A8A'];
+
+        const ig = ctx.createLinearGradient(0, 0, w, h);
+        ig.addColorStop(0, iBg[0]);
+        ig.addColorStop(0.55, iBg[1]);
+        ig.addColorStop(1, iBg[2]);
+        ctx.fillStyle = ig;
+        ctx.fillRect(0, 0, w, h);
+
+        // Soft animated sparkles
+        ctx.save();
+        for (let i = 0; i < 10; i++) {
+          const sx = ((i * 97 + 40) % (w - 60)) + 30;
+          const sy = ((i * 151 + 60) % (h - 60)) + 30;
+          const pulse = 0.35 + 0.65 * Math.abs(Math.sin(tSec * 2.2 + i));
+          drawStar(ctx, sx, sy, 8 + (i % 3) * 3, '#FFE45E', pulse * 0.6);
+        }
+        ctx.restore();
+
+        // Outer soft frame
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255,255,255,0.34)';
+        ctx.lineWidth = 4;
+        drawRoundedRect(ctx, 22, 22, w - 44, h - 44, 34);
+        ctx.stroke();
+        ctx.restore();
+
+        // Brand badge
+        drawPill(
+          `الكتاب التفاعلي · ${presenterName}`,
+          w / 2,
+          isVert ? 82 : 56,
+          Math.min(440, w - 100),
+          44,
+          '#FEF3C7',
+          '#9F1239',
+          '800 20px Cairo, sans-serif'
+        );
+
+        // SCENE 1: Real child using tablet with stylus (0 - 3.6s)
+        if (tMs < 3600) {
+          const p = easeOutCubic(tMs / 750);
+          const photo = childTabletImgRef.current;
+          const pw = isVert ? 600 : 380;
+          const ph = isVert ? 540 : 410;
+          const px = isVert ? (w - pw) / 2 : w - pw - 46;
+          const py = isVert ? 150 : 148;
+
+          drawCard(px - 10, py - 10, pw + 20, ph + 20, '#FFFFFF', '#FFE45E', 34);
+          if (photo) {
+            ctx.save();
+            drawRoundedRect(ctx, px, py, pw, ph, 26);
+            ctx.clip();
+            const zoomK = 1 + (tMs / 3600) * 0.08;
+            ctx.translate(px + pw / 2, py + ph / 2);
+            ctx.scale(zoomK, zoomK);
+            drawCoverImage(ctx, photo, -pw / 2, -ph / 2, pw, ph, 0, 'center');
+            ctx.restore();
+          }
+          drawPill(
+            'تعلّم وكتابة وتلوين ولعب مباشر!',
+            px + pw / 2,
+            py + ph - 34,
+            Math.min(pw - 36, 420),
+            44,
+            'rgba(15,23,42,0.84)',
+            '#FFE45E',
+            `800 ${isVert ? 20 : 16}px Cairo, sans-serif`
+          );
+
+          const tx = isVert ? w / 2 : 164;
+          const ty = isVert ? 800 : 275;
+          ctx.save();
+          ctx.globalAlpha = p;
+          ctx.direction = 'rtl';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = `800 ${isVert ? 56 : 40}px Cairo, sans-serif`;
+          ctx.fillText('الكتاب التفاعلي', tx, ty);
+          ctx.fillStyle = '#FFE45E';
+          ctx.font = `700 ${isVert ? 58 : 42}px Fredoka, sans-serif`;
+          ctx.fillText('Little Stars ABC', tx, ty + (isVert ? 74 : 58));
+
+          drawPill(
+            `${totalPages} صفحة تأسيس · من A إلى Z`,
+            tx,
+            ty + (isVert ? 156 : 124),
+            isVert ? 470 : 270,
+            50,
+            'rgba(255,255,255,0.2)',
+            '#FFFFFF',
+            `800 ${isVert ? 22 : 15}px Cairo, sans-serif`
+          );
+          drawPill(
+            'للهاتف · التابلت · الكمبيوتر · السبورة',
+            tx,
+            ty + (isVert ? 228 : 184),
+            isVert ? 470 : 270,
+            46,
+            '#10B981',
+            '#FFFFFF',
+            `800 ${isVert ? 21 : 14}px Cairo, sans-serif`
+          );
+          ctx.restore();
+        }
+        // SCENE 2: Detailed Book Contents (3.6 - 7.6s)
+        else if (tMs < 7600) {
+          const local = tMs - 3600;
+          const titleP = easeOutCubic(local / 600);
+          ctx.save();
+          ctx.globalAlpha = titleP;
+          ctx.direction = 'rtl';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#FFE45E';
+          ctx.font = `800 ${isVert ? 27 : 20}px Cairo, sans-serif`;
+          ctx.fillText('ماذا يوجد داخل الكتاب؟', w / 2, isVert ? 162 : 118);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = `800 ${isVert ? 46 : 36}px Cairo, sans-serif`;
+          ctx.fillText('منهج تأسيس كامل وممتع!', w / 2, isVert ? 222 : 162);
+          ctx.restore();
+
+          const contents = [
+            { num: `${totalPages}`, title: 'صفحة ملوّنة وجاهزة', sub: `${Math.round(totalPages / 2)} ورقة طباعة وش وضهر`, color: '#E11D48', bg: '#FFF1F2' },
+            { num: '5×26', title: '5 أنشطة لكل حرف A–Z', sub: 'تعلّم · تتبع · متاهة · توصيل · تلوين', color: '#2563EB', bg: '#EFF6FF' },
+            { num: 'A–Z', title: 'مراجعات واختبارات وشهادة', sub: 'بعد كل مجموعة حروف + بوستر أبجدية', color: '#7C3AED', bg: '#F5F3FF' },
+            { num: '♥', title: 'مناسب لصعوبات التعلّم', sub: 'خطوط كبيرة وتدرّج هادئ + دليل لولي الأمر', color: '#059669', bg: '#ECFDF5' },
+          ];
+
+          const cols = isVert ? 1 : 2;
+          const cardW = isVert ? 600 : 310;
+          const cardH = isVert ? 156 : 168;
+          const gap = isVert ? 26 : 22;
+          const startX = (w - (cols * cardW + (cols - 1) * gap)) / 2;
+          const startY = isVert ? 290 : 218;
+
+          contents.forEach((f, idx) => {
+            const itemP = easeOutBack((local - idx * 240) / 560);
+            if (itemP <= 0) return;
+            const r = Math.floor(idx / cols);
+            const c = idx % cols;
+            const x = startX + c * (cardW + gap);
+            const y = startY + r * (cardH + gap);
+
+            ctx.save();
+            ctx.translate(x + cardW / 2, y + cardH / 2);
+            ctx.scale(0.82 + 0.18 * itemP, 0.82 + 0.18 * itemP);
+            ctx.globalAlpha = Math.min(1, itemP);
+            drawCard(-cardW / 2, -cardH / 2, cardW, cardH, f.bg, '#FFFFFF', 26);
+
+            ctx.fillStyle = f.color;
+            drawRoundedRect(ctx, cardW / 2 - 122, -50, 100, 100, 20);
+            ctx.fill();
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = `700 ${f.num.length > 3 ? 28 : 38}px Fredoka, sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(f.num, cardW / 2 - 72, 0);
+
+            ctx.direction = 'rtl';
+            ctx.textAlign = 'right';
+            ctx.fillStyle = '#0F172A';
+            ctx.font = `800 ${isVert ? 29 : 21}px Cairo, sans-serif`;
+            ctx.fillText(f.title, cardW / 2 - 140, -16);
+            ctx.fillStyle = '#475569';
+            ctx.font = `700 ${isVert ? 20 : 14}px Cairo, sans-serif`;
+            ctx.fillText(f.sub, cardW / 2 - 140, 24);
+            ctx.restore();
+          });
+
+          drawPill(
+            '26 شكلاً مختلفاً للتلوين + أكواد QR لشروحات يوتيوب',
+            w / 2,
+            isVert ? 1086 : 626,
+            isVert ? 580 : 540,
+            56,
+            'rgba(15,23,42,0.82)',
+            '#FFE45E',
+            `800 ${isVert ? 21 : 17}px Cairo, sans-serif`
+          );
+        }
+        // SCENE 3: Live animated stylus tracing dotted "A a" + Phonics cues (7.6 - 11.8s)
+        else if (tMs < 11800) {
+          const local = tMs - 7600;
+          const tp = Math.min(1, local / 2900);
+          ctx.save();
+          ctx.direction = 'rtl';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#FFE45E';
+          ctx.font = `800 ${isVert ? 26 : 20}px Cairo, sans-serif`;
+          ctx.fillText('تعلّم الكتابة والنطق الصحيح معاً', w / 2, isVert ? 158 : 114);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = `800 ${isVert ? 44 : 34}px Cairo, sans-serif`;
+          ctx.fillText('تتبّع الحروف بحجم كبير + نطق الصوت!', w / 2, isVert ? 216 : 158);
+          ctx.restore();
+
+          // Tablet Frame
+          const tw = isVert ? 610 : 590;
+          const th = isVert ? 545 : 370;
+          const tx = (w - tw) / 2;
+          const ty = isVert ? 266 : 196;
+          drawCard(tx - 16, ty - 16, tw + 32, th + 32, '#0F172A', '#38BDF8', 42);
+          drawCard(tx, ty, tw, th, '#FFFFFF', undefined, 26);
+
+          // Ruled lines
+          ctx.save();
+          ctx.setLineDash([10, 10]);
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = '#BAE6FD';
+          ctx.beginPath();
+          ctx.moveTo(tx + 34, ty + th * 0.22);
+          ctx.lineTo(tx + tw - 34, ty + th * 0.22);
+          ctx.stroke();
+          ctx.strokeStyle = '#FDA4AF';
+          ctx.beginPath();
+          ctx.moveTo(tx + 34, ty + th * 0.54);
+          ctx.lineTo(tx + tw - 34, ty + th * 0.54);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.strokeStyle = '#34D399';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(tx + 34, ty + th * 0.84);
+          ctx.lineTo(tx + tw - 34, ty + th * 0.84);
+          ctx.stroke();
+          ctx.restore();
+
+          // Dotted big "A"
+          const ax = tx + tw * 0.34;
+          const topY = ty + th * 0.2;
+          const botY = ty + th * 0.82;
+          const legW = tw * 0.16;
+          const segs: [[number, number], [number, number]][] = [
+            [[ax, topY], [ax - legW, botY]],
+            [[ax, topY], [ax + legW, botY]],
+            [[ax - legW * 0.58, (topY + botY) * 0.54], [ax + legW * 0.58, (topY + botY) * 0.54]],
+          ];
+
+          ctx.save();
+          ctx.strokeStyle = '#CBD5E1';
+          ctx.lineWidth = 22;
+          ctx.lineCap = 'round';
+          ctx.setLineDash([6, 26]);
+          segs.forEach(([[x1, y1], [x2, y2]]) => {
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+            ctx.stroke();
+          });
+          ctx.restore();
+
+          // Dotted small "a"
+          const sax = tx + tw * 0.72;
+          const say = ty + th * 0.64;
+          const sr = Math.min(tw, th) * 0.16;
+          ctx.save();
+          ctx.strokeStyle = '#CBD5E1';
+          ctx.lineWidth = 18;
+          ctx.setLineDash([5, 22]);
+          ctx.beginPath();
+          ctx.arc(sax, say, sr, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(sax + sr, say - sr);
+          ctx.lineTo(sax + sr, botY);
+          ctx.stroke();
+          ctx.restore();
+
+          // Live animated ink strokes
+          let stylusX = ax;
+          let stylusY = topY;
+          ctx.save();
+          ctx.strokeStyle = '#E11D48';
+          ctx.lineWidth = 24;
+          ctx.lineCap = 'round';
+          segs.forEach(([[x1, y1], [x2, y2]], i) => {
+            const sp = Math.max(0, Math.min(1, (tp - i * 0.22) / 0.22));
+            if (sp > 0) {
+              const ex = x1 + (x2 - x1) * sp;
+              const ey = y1 + (y2 - y1) * sp;
+              ctx.beginPath();
+              ctx.moveTo(x1, y1);
+              ctx.lineTo(ex, ey);
+              ctx.stroke();
+              if (tp >= i * 0.22 && tp <= (i + 1) * 0.22) {
+                stylusX = ex;
+                stylusY = ey;
+              }
+            }
+          });
+          const ap = Math.max(0, Math.min(1, (tp - 0.66) / 0.34));
+          if (ap > 0) {
+            ctx.strokeStyle = '#2563EB';
+            ctx.lineWidth = 20;
+            const ang = -Math.PI / 2 + ap * Math.PI * 2;
+            ctx.beginPath();
+            ctx.arc(sax, say, sr, -Math.PI / 2, ang);
+            ctx.stroke();
+            stylusX = sax + Math.cos(ang) * sr;
+            stylusY = say + Math.sin(ang) * sr;
+          }
+          ctx.restore();
+
+          // Animated stylus pen
+          ctx.save();
+          ctx.translate(stylusX, stylusY);
+          ctx.rotate(-0.58);
+          ctx.fillStyle = 'rgba(250,204,21,0.38)';
+          ctx.beginPath();
+          ctx.arc(0, 0, 22, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#0F172A';
+          drawRoundedRect(ctx, -10, -104, 20, 88, 9);
+          ctx.fill();
+          ctx.fillStyle = '#38BDF8';
+          drawRoundedRect(ctx, -10, -82, 20, 44, 4);
+          ctx.fill();
+          ctx.fillStyle = '#FACC15';
+          ctx.beginPath();
+          ctx.moveTo(-10, -16);
+          ctx.lineTo(10, -16);
+          ctx.lineTo(0, 2);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+
+          if (tp > 0.72) {
+            drawStar(ctx, tx + 92, ty + 78, 28, '#FACC15', 1);
+            drawStar(ctx, tx + tw - 92, ty + 78, 26, '#FACC15', 1);
+          }
+
+          // Example Phonics sound chips
+          const phonicsExamples = [
+            { txt: 'A · Apple', col: '#E11D48' },
+            { txt: 'B · Ball', col: '#2563EB' },
+            { txt: 'C · Cat', col: '#059669' },
+          ];
+          phonicsExamples.forEach((ex, i) => {
+            const p = easeOutBack((local - 600 - i * 180) / 500);
+            if (p <= 0) return;
+            const bw = isVert ? 182 : 165;
+            const gap = isVert ? 20 : 18;
+            const bx = (w - (3 * bw + 2 * gap)) / 2 + i * (bw + gap);
+            const by = isVert ? 892 : 616;
+            ctx.save();
+            ctx.globalAlpha = Math.min(1, p);
+            drawPill(ex.txt, bx + bw / 2, by, bw, isVert ? 54 : 44, ex.col, '#FFFFFF', `700 ${isVert ? 23 : 19}px Fredoka, sans-serif`);
+            ctx.restore();
+          });
+
+          if (isVert) {
+            drawPill(
+              'ينطق اسم الحرف وصوته الحقيقي داخل الكلمة!',
+              w / 2,
+              998,
+              560,
+              56,
+              '#FFE45E',
+              '#0F172A',
+              '800 22px Cairo, sans-serif'
+            );
+            drawPill(
+              'بالإصبع · القلم · الفأرة · السبورة الذكية',
+              w / 2,
+              1078,
+              520,
+              50,
+              'rgba(255,255,255,0.2)',
+              '#FFFFFF',
+              '800 21px Cairo, sans-serif'
+            );
+          }
+        }
+        // SCENE 4: Real brush letter coloring (C) + Connect-the-dots fish (11.8 - 16.0s)
+        else if (tMs < 16000) {
+          const local = tMs - 11800;
+          const cp = Math.min(1, local / 2900);
+          ctx.save();
+          ctx.direction = 'rtl';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#FFE45E';
+          ctx.font = `800 ${isVert ? 26 : 20}px Cairo, sans-serif`;
+          ctx.fillText('ليست مجرد ضغطة وتلوين تلقائي!', w / 2, isVert ? 158 : 118);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = `800 ${isVert ? 42 : 33}px Cairo, sans-serif`;
+          ctx.fillText('تلوين بالفرشاة + رسم بالنقط!', w / 2, isVert ? 218 : 162);
+          ctx.restore();
+
+          const cardW = isVert ? 590 : 300;
+          const cardH = isVert ? 375 : 370;
+          const c1x = isVert ? (w - cardW) / 2 : w - cardW - 44;
+          const c1y = isVert ? 275 : 214;
+          const c2x = isVert ? (w - cardW) / 2 : 44;
+          const c2y = isVert ? 688 : 214;
+
+          drawCard(c1x, c1y, cardW, cardH, '#FFFFFF', '#F472B6', 30);
+          const offC = document.createElement('canvas');
+          offC.width = cardW;
+          offC.height = cardH;
+          const oCtx = offC.getContext('2d');
+          if (oCtx) {
+            oCtx.font = `900 ${isVert ? 280 : 210}px Fredoka, sans-serif`;
+            oCtx.textAlign = 'center';
+            oCtx.textBaseline = 'middle';
+            oCtx.fillStyle = '#F1F5F9';
+            oCtx.fillText('C', cardW / 2, cardH / 2 - 12);
+
+            oCtx.globalCompositeOperation = 'source-atop';
+            const stripes = ['#E11D48', '#F97316', '#FACC15', '#10B981', '#0EA5E9', '#7C3AED'];
+            const maxX = cardW * cp;
+            stripes.forEach((col, i) => {
+              oCtx.fillStyle = col;
+              const y0 = 36 + i * ((cardH - 96) / stripes.length);
+              oCtx.fillRect(0, y0, maxX, (cardH - 96) / stripes.length + 2);
+            });
+            oCtx.globalCompositeOperation = 'source-over';
+            oCtx.strokeStyle = '#0F172A';
+            oCtx.lineWidth = 7;
+            oCtx.strokeText('C', cardW / 2, cardH / 2 - 12);
+            ctx.drawImage(offC, c1x, c1y);
+          }
+          drawPill(
+            'تلوين حر داخل الحرف بالفرشاة',
+            c1x + cardW / 2,
+            c1y + cardH - 36,
+            Math.min(cardW - 30, 340),
+            42,
+            '#DB2777',
+            '#FFFFFF',
+            `800 ${isVert ? 19 : 15}px Cairo, sans-serif`
+          );
+
+          drawCard(c2x, c2y, cardW, cardH, '#F0F9FF', '#38BDF8', 30);
+          const fishDots: [number, number][] = [
+            [0.2, 0.45], [0.34, 0.27], [0.54, 0.24], [0.69, 0.36],
+            [0.84, 0.24], [0.81, 0.45], [0.84, 0.66], [0.69, 0.54],
+            [0.54, 0.66], [0.34, 0.63],
+          ].map(([rx, ry]) => [c2x + rx * cardW, c2y + ry * cardH]);
+
+          const shownDots = Math.max(1, Math.min(fishDots.length, Math.floor(cp * (fishDots.length + 2))));
+          if (cp > 0.85) {
+            ctx.save();
+            ctx.fillStyle = '#38BDF8';
+            ctx.beginPath();
+            fishDots.forEach(([dx, dy], i) => (i === 0 ? ctx.moveTo(dx, dy) : ctx.lineTo(dx, dy)));
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          }
+          ctx.save();
+          ctx.strokeStyle = '#0284C7';
+          ctx.lineWidth = 6;
+          ctx.lineJoin = 'round';
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          for (let i = 0; i < shownDots; i++) {
+            const [dx, dy] = fishDots[i];
+            if (i === 0) ctx.moveTo(dx, dy);
+            else ctx.lineTo(dx, dy);
+          }
+          if (cp > 0.85) ctx.closePath();
+          ctx.stroke();
+          if (cp > 0.85) {
+            ctx.fillStyle = '#FFFFFF';
+            ctx.beginPath();
+            ctx.arc(c2x + 0.33 * cardW, c2y + 0.4 * cardH, 11, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#0F172A';
+            ctx.beginPath();
+            ctx.arc(c2x + 0.32 * cardW, c2y + 0.4 * cardH, 5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+          fishDots.forEach(([dx, dy], i) => {
+            if (cp > 0.9) return;
+            ctx.save();
+            ctx.fillStyle = i < shownDots ? '#10B981' : '#FFFFFF';
+            ctx.strokeStyle = '#0284C7';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(dx, dy, 12, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = i < shownDots ? '#FFFFFF' : '#0F172A';
+            ctx.font = '800 12px Fredoka, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(String(i + 1), dx, dy + 1);
+            ctx.restore();
+          });
+
+          drawPill(
+            'رسم حيوانات ومناظر بالنقط ثم تلوينها',
+            c2x + cardW / 2,
+            c2y + cardH - 36,
+            Math.min(cardW - 30, 380),
+            42,
+            '#0284C7',
+            '#FFFFFF',
+            `800 ${isVert ? 19 : 14}px Cairo, sans-serif`
+          );
+
+          if (isVert) {
+            drawPill(
+              'سمكة · قطة · فراشة · سلحفاة · بيت · قارب!',
+              w / 2,
+              1126,
+              520,
+              48,
+              '#FFE45E',
+              '#0F172A',
+              '800 21px Cairo, sans-serif'
+            );
+          }
+        }
+        // SCENE 5: Real mother & child playing + ALL 11 interactive games (16.0 - 20.2s)
+        else if (tMs < 20200) {
+          const local = tMs - 16000;
+          const photo = momChildImgRef.current;
+          const pw = isVert ? 600 : 350;
+          const ph = isVert ? 390 : 365;
+          const px = isVert ? (w - pw) / 2 : w - pw - 40;
+          const py = isVert ? 142 : 162;
+
+          drawCard(px - 10, py - 10, pw + 20, ph + 20, '#FFFFFF', '#FFE45E', 32);
+          if (photo) {
+            ctx.save();
+            drawRoundedRect(ctx, px, py, pw, ph, 24);
+            ctx.clip();
+            const zk = 1 + (local / 4200) * 0.06;
+            ctx.translate(px + pw / 2, py + ph / 2);
+            ctx.scale(zk, zk);
+            drawCoverImage(ctx, photo, -pw / 2, -ph / 2, pw, ph, 0, 'center');
+            ctx.restore();
+          }
+
+          const games = [
+            { label: 'متاهة الحروف', color: '#0F766E' },
+            { label: 'توصيل بالخطوط', color: '#4F46E5' },
+            { label: 'تلوين بالفرشاة', color: '#DB2777' },
+            { label: 'رسم بالنقط', color: '#0284C7' },
+            { label: 'بالونات وذاكرة', color: '#EA580C' },
+            { label: 'قطار الترتيب A–Z', color: '#65A30D' },
+            { label: 'تحدّي b / d / p / q', color: '#7C3AED' },
+            { label: 'اصطد الحرف والصوت', color: '#E11D48' },
+          ];
+
+          ctx.save();
+          ctx.direction = 'rtl';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = `800 ${isVert ? 46 : 32}px Cairo, sans-serif`;
+          ctx.fillText('11 لعبة تفاعلية متنوعة!', isVert ? w / 2 : 185, isVert ? 622 : 158);
+          ctx.restore();
+
+          games.forEach((g, i) => {
+            const p = easeOutBack((local - i * 130) / 480);
+            if (p <= 0) return;
+            const col = i % 2;
+            const row = Math.floor(i / 2);
+            const bw = isVert ? 280 : 148;
+            const bh = isVert ? 74 : 58;
+            const gapX = isVert ? 20 : 12;
+            const gapY = isVert ? 20 : 14;
+            const gx = isVert ? (w - (2 * bw + gapX)) / 2 + col * (bw + gapX) : 34 + col * (bw + gapX);
+            const gy = isVert ? 674 + row * (bh + gapY) : 204 + row * (bh + gapY);
+
+            ctx.save();
+            ctx.globalAlpha = Math.min(1, p);
+            drawPill(
+              g.label,
+              gx + bw / 2,
+              gy + bh / 2,
+              bw,
+              bh,
+              g.color,
+              '#FFFFFF',
+              `800 ${isVert ? 21 : 13}px Cairo, sans-serif`
+            );
+            ctx.restore();
+          });
+
+          if (isVert) {
+            drawPill(
+              'بالإضافة إلى: عدّ وأشكال · سماع صوت الحرف · كتابة حرة',
+              w / 2,
+              1098,
+              580,
+              54,
+              '#FFE45E',
+              '#0F172A',
+              '800 20px Cairo, sans-serif'
+            );
+          } else {
+            drawPill(
+              'تعليم هادئ بدون ضغط — مناسب لصعوبات التعلّم!',
+              w / 2,
+              612,
+              520,
+              46,
+              '#FFE45E',
+              '#0F172A',
+              '800 18px Cairo, sans-serif'
+            );
+          }
+        }
+        // SCENE 6: 3 Available Editions + Part 2 Little Stars Phonics Teaser (20.2 - 24.2s)
+        else if (tMs < 24200) {
+          const local = tMs - 20200;
+          const owl = owlImgRef.current;
+
+          ctx.save();
+          ctx.direction = 'rtl';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#FFE45E';
+          ctx.font = `800 ${isVert ? 27 : 20}px Cairo, sans-serif`;
+          ctx.fillText('اختر النسخة الأنسب لطفلك', w / 2, isVert ? 160 : 118);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = `800 ${isVert ? 46 : 36}px Cairo, sans-serif`;
+          ctx.fillText('متوفر الآن بـ 3 نسخ!', w / 2, isVert ? 222 : 162);
+          ctx.restore();
+
+          const editions = [
+            { title: 'نسخة رقمية تفاعلية', sub: 'كتابة وتلوين وألعاب وصوت على الشاشة', bg: '#E0F2FE', fg: '#0369A1', border: '#38BDF8' },
+            { title: 'نسخة ورقية فاخرة', sub: `${totalPages} صفحة مطبوعة ألوان وش وضهر`, bg: '#FEF3C7', fg: '#B45309', border: '#FBBF24' },
+            { title: 'نسخة PDF فورية', sub: 'جاهزة للتحميل والطباعة في أي وقت', bg: '#D1FAE5', fg: '#047857', border: '#34D399' },
+          ];
+
+          editions.forEach((ed, idx) => {
+            const p = easeOutBack((local - idx * 180) / 520);
+            if (p <= 0) return;
+            const ew = isVert ? 590 : 204;
+            const eh = isVert ? 120 : 155;
+            const ex = isVert ? (w - ew) / 2 : 34 + idx * (ew + 20);
+            const ey = isVert ? 286 + idx * 144 : 206;
+            ctx.save();
+            ctx.translate(ex + ew / 2, ey + eh / 2);
+            ctx.scale(0.86 + 0.14 * p, 0.86 + 0.14 * p);
+            ctx.globalAlpha = Math.min(1, p);
+            drawCard(-ew / 2, -eh / 2, ew, eh, ed.bg, ed.border, 24);
+            ctx.direction = 'rtl';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = ed.fg;
+            ctx.font = `800 ${isVert ? 29 : 19}px Cairo, sans-serif`;
+            ctx.fillText(ed.title, 0, isVert ? -14 : -22);
+            ctx.fillStyle = '#334155';
+            ctx.font = `700 ${isVert ? 20 : 13}px Cairo, sans-serif`;
+            ctx.fillText(ed.sub, 0, isVert ? 26 : 22);
+            ctx.restore();
+          });
+
+          // Part 2 Teaser Card
+          const p2 = easeOutBack((local - 560) / 600);
+          if (p2 > 0) {
+            const tw = isVert ? 590 : 652;
+            const th = isVert ? 330 : 225;
+            const tx = (w - tw) / 2;
+            const ty = isVert ? 768 : 408;
+            ctx.save();
+            ctx.globalAlpha = Math.min(1, p2);
+            drawCard(tx, ty, tw, th, '#312E81', '#FDE047', 28);
+            if (owl) {
+              const os = isVert ? 190 : 165;
+              drawCoverImage(ctx, owl, tx + 26, ty + (th - os) / 2, os, os, 20, 'center');
+            }
+            ctx.direction = 'rtl';
+            ctx.textAlign = 'right';
+            ctx.fillStyle = '#FFE45E';
+            ctx.font = `800 ${isVert ? 22 : 19}px Cairo, sans-serif`;
+            ctx.fillText('وترقّبوا قريباً الجزء الثاني!', tx + tw - 28, ty + (isVert ? 78 : 62));
+            ctx.direction = 'ltr';
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = `700 ${isVert ? 38 : 34}px Fredoka, sans-serif`;
+            ctx.fillText('Little Stars Phonics', tx + tw - 28, ty + (isVert ? 140 : 114));
+            ctx.direction = 'rtl';
+            ctx.fillStyle = '#E0E7FF';
+            ctx.font = `700 ${isVert ? 20 : 17}px Cairo, sans-serif`;
+            ctx.fillText('أصوات الحروف + الدمج + أول كلمات', tx + tw - 28, ty + (isVert ? 198 : 160));
+            ctx.direction = 'ltr';
+            ctx.fillStyle = '#FDE047';
+            ctx.font = `700 ${isVert ? 28 : 24}px Fredoka, sans-serif`;
+            ctx.fillText('c + a + t = cat', tx + tw - 28, ty + (isVert ? 260 : 198));
+            ctx.restore();
+          }
+        }
+        // SCENE 7: CTA with WhatsApp QR + Live Website URL (24.2 - 28.0s)
+        else {
+          const local = tMs - 24200;
+          const p = easeOutBack(local / 600);
+          const cover = coverImgRef.current;
+
+          ctx.save();
+          ctx.direction = 'rtl';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#FFE45E';
+          ctx.font = `800 ${isVert ? 30 : 24}px Cairo, sans-serif`;
+          ctx.fillText('جاهزين تبدأوا رحلة طفلكم اليوم؟', w / 2, isVert ? 175 : 128);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = `800 ${isVert ? 50 : 40}px Cairo, sans-serif`;
+          ctx.fillText('جرّب الكتاب التفاعلي الآن!', w / 2, isVert ? 242 : 182);
+          ctx.restore();
+
+          if (cover) {
+            const cw = isVert ? 250 : 180;
+            const ch = isVert ? 315 : 228;
+            const cx = isVert ? (w - cw) / 2 : w - cw - 72;
+            const cy = isVert ? 300 : 225;
+            ctx.save();
+            ctx.translate(cx + cw / 2, cy + ch / 2);
+            ctx.scale(0.88 + 0.12 * p, 0.88 + 0.12 * p);
+            ctx.fillStyle = '#FFFFFF';
+            drawRoundedRect(ctx, -cw / 2 - 6, -ch / 2 - 6, cw + 12, ch + 12, 22);
+            ctx.fill();
+            drawCoverImage(ctx, cover, -cw / 2, -ch / 2, cw, ch, 18, 'bottom');
+            ctx.restore();
+          }
+
+          const cardW = isVert ? 590 : 395;
+          const cardH = isVert ? 270 : 228;
+          const cardX = isVert ? (w - cardW) / 2 : 52;
+          const cardY = isVert ? 672 : 225;
+          drawCard(cardX, cardY, cardW, cardH, '#FFFFFF', '#10B981', 28);
+
+          const qr = qrImgRef.current;
+          if (qr) {
+            const qs = isVert ? 160 : 132;
+            ctx.drawImage(qr, cardX + 26, cardY + (cardH - qs) / 2, qs, qs);
+          }
+
+          ctx.save();
+          ctx.direction = 'rtl';
+          ctx.textAlign = 'right';
+          ctx.fillStyle = '#059669';
+          ctx.font = `800 ${isVert ? 24 : 18}px Cairo, sans-serif`;
+          ctx.fillText('للحجز والتفعيل واتس أب', cardX + cardW - 28, cardY + (isVert ? 78 : 66));
+          ctx.direction = 'ltr';
+          ctx.fillStyle = '#0F172A';
+          ctx.font = `700 ${isVert ? 44 : 32}px Fredoka, sans-serif`;
+          ctx.fillText(phone, cardX + cardW - 28, cardY + (isVert ? 140 : 118));
+          ctx.direction = 'rtl';
+          ctx.fillStyle = '#64748B';
+          ctx.font = `700 ${isVert ? 19 : 15}px Cairo, sans-serif`;
+          ctx.fillText('امسح الكود للتواصل المباشر', cardX + cardW - 28, cardY + (isVert ? 196 : 164));
+          ctx.restore();
+
+          drawPill(
+            'mai-elshaboury-academy.web.app',
+            w / 2,
+            isVert ? 1030 : 540,
+            isVert ? 540 : 480,
+            56,
+            '#FFE45E',
+            '#0F172A',
+            `700 ${isVert ? 26 : 22}px Fredoka, sans-serif`
+          );
+          drawPill(
+            'تفاعلي · ورقي مطبوع · PDF جاهز للطباعة',
+            w / 2,
+            isVert ? 1118 : 614,
+            isVert ? 520 : 460,
+            48,
+            'rgba(255,255,255,0.2)',
+            '#FFFFFF',
+            `800 ${isVert ? 22 : 19}px Cairo, sans-serif`
+          );
+        }
+
+        // Bottom subtle video progress bar inside frame
+        const pctI = Math.max(0, Math.min(1, tMs / DURATION_MS));
+        ctx.fillStyle = 'rgba(255,255,255,0.25)';
+        drawRoundedRect(ctx, 48, h - 42, w - 96, 6, 3);
+        ctx.fill();
+        ctx.fillStyle = '#FFE45E';
+        drawRoundedRect(ctx, 48, h - 42, Math.max(12, (w - 96) * pctI), 6, 3);
+        ctx.fill();
+        return;
+      }
+
+      // Top Brand Header (subtle across all scenes of Full Book Promo)
       drawPill(
         `By ${presenterName}`,
         w / 2,
@@ -902,7 +1762,7 @@ export const PromoVideoStudio: React.FC<PromoVideoStudioProps> = ({
       drawRoundedRect(ctx, 48, h - 42, Math.max(12, (w - 96) * pct), 6, 3);
       ctx.fill();
     },
-    [phone, presenterName, totalPages]
+    [DURATION_MS, phone, presenterName, template, totalPages]
   );
 
   // Live preview animation loop
@@ -943,6 +1803,10 @@ export const PromoVideoStudio: React.FC<PromoVideoStudioProps> = ({
       audioCtxRef.current.close().catch(() => {});
       audioCtxRef.current = null;
     }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    setBrowserSpeaking(false);
   };
 
   useEffect(() => () => stopPreviewAudio(), []);
@@ -1105,11 +1969,12 @@ export const PromoVideoStudio: React.FC<PromoVideoStudioProps> = ({
         URL.revokeObjectURL(lastVideo.url);
       }
       const ext = mimeType.startsWith('video/mp4') ? 'mp4' : 'webm';
+      const tplTag = template === 'interactive' ? '-Interactive' : '';
       const suffix = voiceMode === 'child' ? '-ChildVoice' : voiceMode === 'girl' ? '-GirlVoice' : '';
       const filename =
         format === 'vertical'
-          ? `Little-Stars-ABC-Video-9x16${suffix}.${ext}`
-          : `Little-Stars-ABC-Video-1x1${suffix}.${ext}`;
+          ? `Little-Stars-ABC${tplTag}-9x16${suffix}.${ext}`
+          : `Little-Stars-ABC${tplTag}-1x1${suffix}.${ext}`;
       const url = URL.createObjectURL(blob);
       const sizeMb = (blob.size / (1024 * 1024)).toFixed(1);
       setLastVideo({ url, filename, sizeMb });
@@ -1132,16 +1997,10 @@ export const PromoVideoStudio: React.FC<PromoVideoStudioProps> = ({
     }
   };
 
-  const activeSceneIdx =
-    progressMs < 3500
-      ? 0
-      : progressMs < 7500
-        ? 1
-        : progressMs < 11500
-          ? 2
-          : progressMs < 15000
-            ? 3
-            : 4;
+  const activeSceneIdx = activeSceneStarts.reduce(
+    (acc, start, idx) => (progressMs >= start ? idx : acc),
+    0
+  );
 
   const previewW = format === 'vertical' ? 248 : 360;
   const previewH = format === 'vertical' ? 440 : 360;
@@ -1153,13 +2012,50 @@ export const PromoVideoStudio: React.FC<PromoVideoStudioProps> = ({
         <QRCodeSVG value={waUrl} size={200} level="M" bgColor="#FFFFFF" fgColor="#0F172A" />
       </div>
 
-      {/* RIGHT COLUMN: Voiceover, Script, Audio Player & Export (ALL ABOVE THE FOLD) */}
+      {/* RIGHT COLUMN: Template, Voiceover, Script, Audio Player & Export */}
       <div className="flex flex-col gap-3.5 lg:col-span-6">
+        {/* Video Template Switcher */}
+        <div className="rounded-2xl border-2 border-sky-200 bg-sky-50/80 p-3.5 text-right">
+          <p className="mb-2 text-xs font-extrabold text-sky-950">
+            اختر نوع الفيديو الإعلاني:
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            {[
+              { id: 'interactive', label: 'الكتاب التفاعلي (شرح شامل 28 ثانية)' },
+              { id: 'full', label: `الكتاب الشامل (${totalPages} صفحة)` },
+            ].map((tpl) => {
+              const active = template === tpl.id;
+              return (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  disabled={recording}
+                  onClick={() => {
+                    const next = tpl.id as VideoTemplate;
+                    setTemplate(next);
+                    setVoiceScript(next === 'interactive' ? interactiveScript : fullScript);
+                    pausedAtRef.current = 0;
+                    setProgressMs(0);
+                    setPlaying(true);
+                  }}
+                  className={`rounded-xl border-2 px-3 py-2 text-xs font-extrabold transition-all cursor-pointer ${
+                    active
+                      ? 'border-sky-600 bg-sky-600 text-white shadow-xs'
+                      : 'border-sky-200 bg-white text-slate-700 hover:bg-sky-50'
+                  }`}
+                >
+                  {tpl.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         {/* Voiceover Mode Selector */}
         <div className="rounded-2xl border-2 border-violet-200 bg-violet-50/80 p-4 text-right">
           <p className="mb-2.5 flex items-center gap-2 text-sm font-extrabold text-violet-950">
             <Mic className="h-4 w-4 text-violet-600" />
-            <span>1. اختر الصوت (صوت بنت أو طفل حقيقي!):</span>
+            <span>1. اختر الصوت (صوت بنت أو طفل أو موسيقى):</span>
           </p>
           <div className="grid grid-cols-2 gap-2">
             {[
@@ -1197,12 +2093,12 @@ export const PromoVideoStudio: React.FC<PromoVideoStudioProps> = ({
           {(voiceMode === 'girl' || voiceMode === 'child') && (
             <div className="mt-3 space-y-2.5">
               <label className="block text-[11px] font-bold text-violet-900">
-                الكلام الذي سيقوله الصوت في الفيديو (يمكنك تعديله):
+                النص الصوتي الذي يشرح محتويات الكتاب بالكامل (يمكنك تعديله):
               </label>
               <textarea
                 value={voiceScript}
                 onChange={(e) => setVoiceScript(e.target.value)}
-                rows={3}
+                rows={4}
                 disabled={recording || voiceLoading}
                 className="w-full resize-none rounded-xl border border-violet-200 bg-white p-3 text-xs font-semibold leading-relaxed text-slate-800 outline-none focus:border-violet-500"
                 placeholder="اكتب الكلام اللي هيقوله الصوت..."
@@ -1237,13 +2133,47 @@ export const PromoVideoStudio: React.FC<PromoVideoStudioProps> = ({
             </button>
           )}
 
+          {(voiceMode === 'girl' || voiceMode === 'child') && (
+            <button
+              type="button"
+              disabled={recording || !voiceScript.trim()}
+              onClick={handleBrowserSpeechPreview}
+              className={`mt-2 flex w-full items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
+                browserSpeaking
+                  ? 'border-amber-500 bg-amber-100 text-amber-900'
+                  : voiceFallbackAvailable
+                    ? 'border-emerald-500 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                    : 'border-violet-200 bg-white text-violet-800 hover:bg-violet-100'
+              }`}
+            >
+              <Mic className="h-3.5 w-3.5" />
+              <span>
+                {browserSpeaking
+                  ? 'إيقاف القراءة الصوتية للمتصفح'
+                  : 'سماع سريع بالصوت الاحتياطي للمتصفح (فوري وبدون خادم)'}
+              </span>
+            </button>
+          )}
+
           {/* Always-mounted audio player so browser plays reliably inside click gesture */}
           <div className={currentVoiceReady ? 'mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-2.5' : 'hidden'}>
-            <p className="mb-1.5 text-[11px] font-extrabold text-emerald-900">
-              {voiceMode === 'child'
-                ? 'صوت الطفل جاهز! اضغط تشغيل للاستماع:'
-                : 'صوت البنت جاهز! اضغط تشغيل للاستماع:'}
-            </p>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <p className="text-[11px] font-extrabold text-emerald-900">
+                {voiceMode === 'child'
+                  ? 'صوت الطفل جاهز! اضغط تشغيل للاستماع:'
+                  : 'صوت البنت جاهز! اضغط تشغيل للاستماع:'}
+              </p>
+              {voiceAudioUrl && (
+                <a
+                  href={voiceAudioUrl}
+                  download={`Little-Stars-ABC-Voiceover-${voiceMode}.wav`}
+                  className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[10.5px] font-bold text-white hover:bg-emerald-700"
+                >
+                  <Download className="h-3 w-3" />
+                  <span>حفظ الصوت</span>
+                </a>
+              )}
+            </div>
             <audio
               ref={previewAudioElRef}
               controls
@@ -1362,18 +2292,18 @@ export const PromoVideoStudio: React.FC<PromoVideoStudioProps> = ({
 
         {/* Scene Timeline Pills */}
         <div className="flex flex-wrap justify-center gap-1.5 text-[11px] font-bold">
-          {SCENE_LABELS.map((lbl, idx) => (
+          {activeSceneLabels.map((lbl, idx) => (
             <button
               key={lbl}
               type="button"
               disabled={recording}
               onClick={() => {
-                const starts = [0, 3500, 7500, 11500, 15000];
-                pausedAtRef.current = starts[idx];
-                setProgressMs(starts[idx]);
+                const startMs = activeSceneStarts[idx] ?? 0;
+                pausedAtRef.current = startMs;
+                setProgressMs(startMs);
                 if (!playing && canvasRef.current) {
                   const ctx = canvasRef.current.getContext('2d');
-                  if (ctx) drawFrame(ctx, starts[idx]);
+                  if (ctx) drawFrame(ctx, startMs);
                 }
               }}
               className={`rounded-full px-3 py-1 transition-colors cursor-pointer ${

@@ -9,6 +9,7 @@ import {
   playTryAgain,
   speakLetterPhonics,
 } from '../../utils/interactiveAudio';
+import { EARLY_SHAPES, getPreviousLetters } from '../../utils/letterSequence';
 
 interface LetterMazeGameProps {
   soundEnabled: boolean;
@@ -45,7 +46,8 @@ function buildMaze(targetUpper: string, size: number, seed: number): {
   pathKeys: string[];
 } {
   const target = ALPHABET.find((l) => l.upper === targetUpper) || ALPHABET[0];
-  const distractors = ALPHABET.filter((l) => l.upper !== target.upper);
+  // Strictly use ONLY previously learned letters as maze distractors!
+  const distractors = getPreviousLetters(target.upper);
 
   // Deterministic pseudo-random based on seed + charCode so maze changes cleanly on Replay
   let s = (seed + 1) * 997 + targetUpper.charCodeAt(0) * 31;
@@ -118,6 +120,8 @@ function buildMaze(targetUpper: string, size: number, seed: number): {
       if (isPath) {
         // Alternate uppercase & lowercase along the path so child recognizes both
         char = rand() > 0.45 ? target.upper : target.lower;
+      } else if (distractors.length === 0) {
+        char = EARLY_SHAPES[Math.floor(rand() * EARLY_SHAPES.length)];
       } else {
         const d = distractors[Math.floor(rand() * distractors.length)];
         char = rand() > 0.45 ? d.upper : d.lower;

@@ -17,6 +17,7 @@ type ConnectMode = 'case' | 'picture' | 'phonics';
 interface LetterConnectGameProps {
   soundEnabled: boolean;
   calmMode: boolean;
+  letterPool?: LetterData[];
   onGameCompleted: (streak?: number) => void;
 }
 
@@ -43,8 +44,11 @@ const MATCH_COLORS = ['#0EA5E9', '#10B981', '#F59E0B', '#EC4899', '#8B5CF6'];
 export const LetterConnectGame: React.FC<LetterConnectGameProps> = ({
   soundEnabled,
   calmMode,
+  letterPool,
   onGameCompleted,
 }) => {
+  const pool = letterPool && letterPool.length > 0 ? letterPool : ALPHABET;
+  const poolKey = pool.map((l) => l.upper).join('');
   const [mode, setMode] = useState<ConnectMode>('case');
   const [round, setRound] = useState<number>(0);
   const [selectedLeft, setSelectedLeft] = useState<string | null>(null);
@@ -66,13 +70,14 @@ export const LetterConnectGame: React.FC<LetterConnectGameProps> = ({
     leftItems: LetterData[];
     rightItems: LetterData[];
   }>(() => {
-    const picked = shuffle(ALPHABET).slice(0, 4);
+    const count = Math.min(4, pool.length);
+    const picked = shuffle(pool).slice(0, count);
     return {
       leftItems: picked,
       rightItems: shuffle(picked),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [round, mode]);
+  }, [round, mode, poolKey]);
 
   const recalcLines = useCallback(() => {
     const container = containerRef.current;
@@ -103,7 +108,7 @@ export const LetterConnectGame: React.FC<LetterConnectGameProps> = ({
     setWrongMsg(null);
     setLines([]);
     setDragLine(null);
-  }, [round, mode]);
+  }, [round, mode, poolKey]);
 
   useEffect(() => {
     const t = window.setTimeout(recalcLines, 40);

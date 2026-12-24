@@ -5,6 +5,11 @@ import { LetterIllustration } from '../LetterIllustration';
 import { StrokeGuide } from '../StrokeGuide';
 import { TracingCanvas } from '../TracingCanvas';
 import type { BookSettings } from './CoverPage';
+import {
+  EARLY_SHAPES,
+  getSafeDistractorLetters,
+  seededIndex,
+} from '../../utils/letterSequence';
 
 interface LetterLearnColorPageProps {
   letter: LetterData;
@@ -53,12 +58,31 @@ export const LetterLearnColorPage: React.FC<LetterLearnColorPageProps> = ({
       ? window.localStorage.getItem(drawStorageKey)
       : null;
 
-  // Build 12-tile find grid combining distractors cleanly
-  const findGrid = [
-    ...letter.findDistractors,
-    letter.lower,
-    letter.upper === 'Z' ? 'S' : 'Z',
-  ].slice(0, 12);
+  // Build 12-tile find grid strictly from target + ALREADY-learned letters (or friendly shapes for A)
+  const findGrid = (() => {
+    const prevPool = getSafeDistractorLetters(letter.upper, 4, letter.findDistractors, letter.upper);
+    const items: string[] = [
+      letter.upper,
+      letter.lower,
+      letter.upper,
+      letter.lower,
+      letter.upper,
+    ];
+    for (let i = items.length; i < 12; i++) {
+      if (prevPool.length === 0) {
+        items.push(EARLY_SHAPES[seededIndex(letter.upper, EARLY_SHAPES.length, i + 3)]);
+      } else {
+        const picked = prevPool[seededIndex(letter.upper, prevPool.length, i + 5)];
+        items.push(i % 2 === 0 ? picked.upper : picked.lower);
+      }
+    }
+    // Deterministic Fisher-Yates shuffle
+    for (let i = items.length - 1; i > 0; i--) {
+      const j = seededIndex(letter.upper, i + 1, i + 31);
+      [items[i], items[j]] = [items[j], items[i]];
+    }
+    return items;
+  })();
 
   const handleToggleFind = useCallback(
     (idx: number) => {

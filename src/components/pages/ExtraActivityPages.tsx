@@ -3,6 +3,7 @@ import { Palette, RotateCcw } from 'lucide-react';
 import { ALPHABET, LETTER_MAP } from '../../data/alphabet';
 import { LetterIllustration } from '../LetterIllustration';
 import type { BookSettings } from './CoverPage';
+import { InteractiveMatchingColumns } from './InteractiveMatchingColumns';
 
 interface ExtraActivityProps {
   groupId: 1 | 2 | 3 | 4 | 5;
@@ -32,12 +33,16 @@ export const ExtraActivityPage: React.FC<ExtraActivityProps> = ({
   const [selectedMazeCells, setSelectedMazeCells] = useState<number[]>([]);
   const [selectedOdd, setSelectedOdd] = useState<Record<number, number>>({});
   const [sortChoice, setSortChoice] = useState<Record<string, 'vowel' | 'consonant'>>({});
+  const [neighborInputs, setNeighborInputs] = useState<Record<string, string>>({});
+  const [matchReset, setMatchReset] = useState(0);
 
   const resetAll = () => {
     setColoredMap({});
     setSelectedMazeCells([]);
     setSelectedOdd({});
     setSortChoice({});
+    setNeighborInputs({});
+    setMatchReset((r) => r + 1);
   };
 
   const config = {
@@ -64,9 +69,9 @@ export const ExtraActivityPage: React.FC<ExtraActivityProps> = ({
     ];
     const oddRows = [
       { items: ['A', 'A', 'B', 'A', 'A'], oddIdx: 2 },
-      { items: ['C', 'C', 'C', 'G', 'C'], oddIdx: 3 },
+      { items: ['C', 'C', 'C', 'D', 'C'], oddIdx: 3 },
       { items: ['d', 'b', 'd', 'd', 'd'], oddIdx: 1 },
-      { items: ['E', 'E', 'F', 'E', 'E'], oddIdx: 2 },
+      { items: ['E', 'E', 'B', 'E', 'E'], oddIdx: 2 },
     ];
 
     return (
@@ -238,37 +243,47 @@ export const ExtraActivityPage: React.FC<ExtraActivityProps> = ({
 
         {/* Matching Columns */}
         <div className="mt-4 flex-1 rounded-2xl border border-slate-200 bg-white p-5" dir="rtl">
-          <p className="text-sm font-extrabold text-slate-800">
+          <p className="mb-2 text-sm font-extrabold text-slate-800">
             2. صِل بخط بين كل حرف كبير وحرفه الصغير:
           </p>
-          <p className="mt-0.5 text-[11px] font-medium text-slate-500">
-            استخدم القلم أو المسطرة لتوصيل العمود الأيسر بالعمود الأيمن.
-          </p>
-          <div dir="ltr" className="mx-auto mt-4 flex max-w-md flex-col gap-3">
-            {pairs.map((p) => {
+          <InteractiveMatchingColumns
+            isPrint={isPrint}
+            showAnswersInPrint={settings.showAnswersInPrint}
+            resetSignal={matchReset}
+            maxWidthClass="max-w-md"
+            leftItems={pairs.map((p) => {
               const uInfo = LETTER_MAP[p.upper];
-              return (
-                <div key={p.upper} className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <span
-                      className="font-en-display flex h-12 w-16 items-center justify-center rounded-xl border-2 text-3xl font-bold"
-                      style={{ backgroundColor: uInfo.softBg, borderColor: uInfo.borderHex, color: uInfo.color }}
-                    >
-                      {p.upper}
-                    </span>
-                    <span className="h-3.5 w-3.5 rounded-full border-2 border-slate-500 bg-white" />
-                  </div>
-                  <div className="flex-1 border-b border-dashed border-slate-200 mx-4" />
-                  <div className="flex items-center gap-3">
-                    <span className="h-3.5 w-3.5 rounded-full border-2 border-slate-500 bg-white" />
-                    <span className="font-en-display flex h-12 w-16 items-center justify-center rounded-xl border-2 border-slate-300 bg-slate-50 text-3xl font-bold text-slate-800">
-                      {p.lower}
-                    </span>
-                  </div>
-                </div>
-              );
+              return {
+                id: p.upper,
+                speakText: p.upper,
+                speakWord: uInfo.word,
+                color: uInfo.color,
+                node: (
+                  <span
+                    className="font-en-display flex h-12 w-16 items-center justify-center rounded-xl border-2 text-3xl font-bold"
+                    style={{ backgroundColor: uInfo.softBg, borderColor: uInfo.borderHex, color: uInfo.color }}
+                  >
+                    {p.upper}
+                  </span>
+                ),
+              };
             })}
-          </div>
+            rightItems={pairs.map((p) => {
+              const rUpper = p.lower.toUpperCase();
+              const rInfo = LETTER_MAP[rUpper];
+              return {
+                id: rUpper,
+                speakText: rUpper,
+                speakWord: rInfo.word,
+                color: rInfo.color,
+                node: (
+                  <span className="font-en-display flex h-12 w-16 items-center justify-center rounded-xl border-2 border-slate-300 bg-slate-50 text-3xl font-bold text-slate-800">
+                    {p.lower}
+                  </span>
+                ),
+              };
+            })}
+          />
         </div>
       </>
     );
@@ -351,19 +366,65 @@ export const ExtraActivityPage: React.FC<ExtraActivityProps> = ({
               { prev: 'K', mid: 'L', next: 'M' },
               { prev: 'L', mid: 'M', next: 'N' },
               { prev: 'M', mid: 'N', next: 'O' },
-            ].map((row) => (
-              <div key={row.mid} className="flex items-center justify-center gap-2 rounded-2xl border border-teal-200 bg-white p-3">
-                <span className="font-en-display flex h-11 w-11 items-center justify-center rounded-lg border-2 border-dashed border-slate-400 text-2xl font-bold text-emerald-700">
-                  {isPrint && settings.showAnswersInPrint ? row.prev : ''}
-                </span>
-                <span className="font-en-display flex h-12 w-12 items-center justify-center rounded-xl bg-teal-600 text-3xl font-bold text-white">
-                  {row.mid}
-                </span>
-                <span className="font-en-display flex h-11 w-11 items-center justify-center rounded-lg border-2 border-dashed border-slate-400 text-2xl font-bold text-emerald-700">
-                  {isPrint && settings.showAnswersInPrint ? row.next : ''}
-                </span>
-              </div>
-            ))}
+            ].map((row) => {
+              const pKey = `g3-${row.mid}-prev`;
+              const nKey = `g3-${row.mid}-next`;
+              const pVal = neighborInputs[pKey] || '';
+              const nVal = neighborInputs[nKey] || '';
+              const pOk = pVal.toUpperCase() === row.prev;
+              const nOk = nVal.toUpperCase() === row.next;
+              return (
+                <div key={row.mid} className="flex items-center justify-center gap-2 rounded-2xl border border-teal-200 bg-white p-3">
+                  {isPrint ? (
+                    <span className="font-en-display flex h-11 w-11 items-center justify-center rounded-lg border-2 border-dashed border-slate-400 text-2xl font-bold text-emerald-700">
+                      {settings.showAnswersInPrint ? row.prev : ''}
+                    </span>
+                  ) : (
+                    <input
+                      type="text"
+                      maxLength={1}
+                      value={pVal}
+                      onChange={(e) =>
+                        setNeighborInputs((s) => ({ ...s, [pKey]: e.target.value.slice(-1).toUpperCase() }))
+                      }
+                      placeholder="?"
+                      className={`font-en-display h-11 w-11 rounded-lg border-2 border-dashed text-center text-2xl font-bold uppercase outline-none focus:ring-2 focus:ring-teal-400 ${
+                        pOk
+                          ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
+                          : pVal
+                            ? 'border-rose-400 bg-rose-50 text-rose-700'
+                            : 'border-slate-400 text-slate-900 placeholder:text-slate-300'
+                      }`}
+                    />
+                  )}
+                  <span className="font-en-display flex h-12 w-12 items-center justify-center rounded-xl bg-teal-600 text-3xl font-bold text-white">
+                    {row.mid}
+                  </span>
+                  {isPrint ? (
+                    <span className="font-en-display flex h-11 w-11 items-center justify-center rounded-lg border-2 border-dashed border-slate-400 text-2xl font-bold text-emerald-700">
+                      {settings.showAnswersInPrint ? row.next : ''}
+                    </span>
+                  ) : (
+                    <input
+                      type="text"
+                      maxLength={1}
+                      value={nVal}
+                      onChange={(e) =>
+                        setNeighborInputs((s) => ({ ...s, [nKey]: e.target.value.slice(-1).toUpperCase() }))
+                      }
+                      placeholder="?"
+                      className={`font-en-display h-11 w-11 rounded-lg border-2 border-dashed text-center text-2xl font-bold uppercase outline-none focus:ring-2 focus:ring-teal-400 ${
+                        nOk
+                          ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
+                          : nVal
+                            ? 'border-rose-400 bg-rose-50 text-rose-700'
+                            : 'border-slate-400 text-slate-900 placeholder:text-slate-300'
+                      }`}
+                    />
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       </>
@@ -426,42 +487,45 @@ export const ExtraActivityPage: React.FC<ExtraActivityProps> = ({
 
         {/* Match Letter to Picture */}
         <div className="mt-4 flex-1 rounded-2xl border border-slate-200 bg-white p-4" dir="rtl">
-          <p className="text-sm font-extrabold text-slate-800">
+          <p className="mb-2 text-sm font-extrabold text-slate-800">
             2. صِل الحرف بالصورة المناسبة:
           </p>
-          <div dir="ltr" className="mx-auto mt-4 flex max-w-lg flex-col gap-3">
-            {[
-              { letter: 'P', pic: 'R' },
-              { letter: 'Q', pic: 'T' },
-              { letter: 'R', pic: 'P' },
-              { letter: 'S', pic: 'Q' },
-              { letter: 'T', pic: 'S' },
-            ].map((row) => {
-              const lInfo = LETTER_MAP[row.letter];
-              const pInfo = LETTER_MAP[row.pic];
-              return (
-                <div key={row.letter} className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <span
-                      className="font-en-display flex h-12 w-16 items-center justify-center rounded-xl border-2 text-3xl font-bold"
-                      style={{ backgroundColor: lInfo.softBg, borderColor: lInfo.borderHex, color: lInfo.color }}
-                    >
-                      {row.letter}
-                    </span>
-                    <span className="h-3.5 w-3.5 rounded-full border-2 border-slate-500 bg-white" />
-                  </div>
-                  <div className="flex-1 border-b border-dashed border-slate-200 mx-4" />
-                  <div className="flex items-center gap-3">
-                    <span className="h-3.5 w-3.5 rounded-full border-2 border-slate-500 bg-white" />
-                    <div className="flex w-36 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1">
-                      <LetterIllustration letter={row.pic} size={40} />
-                      <span className="font-en-kid text-xs font-bold text-slate-700">{pInfo.word}</span>
-                    </div>
-                  </div>
-                </div>
-              );
+          <InteractiveMatchingColumns
+            isPrint={isPrint}
+            showAnswersInPrint={settings.showAnswersInPrint}
+            resetSignal={matchReset}
+            maxWidthClass="max-w-lg"
+            leftItems={['P', 'Q', 'R', 'S', 'T'].map((ch) => {
+              const lInfo = LETTER_MAP[ch];
+              return {
+                id: ch,
+                speakText: ch,
+                color: lInfo.color,
+                node: (
+                  <span
+                    className="font-en-display flex h-12 w-16 items-center justify-center rounded-xl border-2 text-3xl font-bold"
+                    style={{ backgroundColor: lInfo.softBg, borderColor: lInfo.borderHex, color: lInfo.color }}
+                  >
+                    {ch}
+                  </span>
+                ),
+              };
             })}
-          </div>
+            rightItems={['R', 'T', 'P', 'Q', 'S'].map((pic) => {
+              const pInfo = LETTER_MAP[pic];
+              return {
+                id: pic,
+                speakText: pInfo.word,
+                color: pInfo.color,
+                node: (
+                  <div className="flex w-36 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1">
+                    <LetterIllustration letter={pic} size={40} />
+                    <span className="font-en-kid text-xs font-bold text-slate-700">{pInfo.word}</span>
+                  </div>
+                ),
+              };
+            })}
+          />
         </div>
       </>
     );

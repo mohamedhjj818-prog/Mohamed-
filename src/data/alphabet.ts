@@ -28,6 +28,8 @@ export const BOOK_IMAGES = {
   fish: '/src/assets/images/activity_fish_3d_1797832405220.jpg',
   rocket: '/src/assets/images/activity_rocket_garden_3d_1797832404611.jpg',
   drawing: '/src/assets/images/drawing_art_3d_1797832403074.jpg',
+  childTablet: '/src/assets/images/child_tablet_abc_1798013655765.jpg',
+  momChildTablet: '/src/assets/images/mom_child_single_tablet_1798013668469.jpg',
 };
 
 export const ALPHABET_GROUPS = [

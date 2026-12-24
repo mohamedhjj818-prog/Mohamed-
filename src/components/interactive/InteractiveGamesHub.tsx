@@ -7,6 +7,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import { ALPHABET, type LetterData } from '../../data/alphabet';
+import { getLearnedLettersUpTo } from '../../utils/letterSequence';
 import { LetterIllustration } from '../LetterIllustration';
 import {
   formatLetterSpeech,
@@ -72,13 +73,19 @@ export const InteractiveGamesHub: React.FC<InteractiveGamesHubProps> = ({
   onGameCompleted,
 }) => {
   const [game, setGame] = useState<GameKind>('memory');
+  const [maxLetterUpper, setMaxLetterUpper] = useState<string>('Z');
+  const letterPool = useMemo(
+    () => getLearnedLettersUpTo(maxLetterUpper),
+    [maxLetterUpper]
+  );
 
   /* ---------- GAME 1: MEMORY MATCH (A <-> a) ---------- */
   const [pairCount, setPairCount] = useState<number>(4);
   const [memSeed, setMemSeed] = useState<number>(0);
+  const effectivePairCount = Math.min(pairCount, letterPool.length);
 
   const memDeck = useMemo<MemoryCard[]>(() => {
-    const picked = shuffle(ALPHABET).slice(0, pairCount);
+    const picked = shuffle(letterPool).slice(0, effectivePairCount);
     const cards: MemoryCard[] = [];
     picked.forEach((l) => {
       cards.push({ id: `${l.upper}-u`, pairKey: l.upper, display: l.upper, isUpper: true, color: l.color });
@@ -86,7 +93,7 @@ export const InteractiveGamesHub: React.FC<InteractiveGamesHubProps> = ({
     });
     return shuffle(cards);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pairCount, memSeed]);
+  }, [effectivePairCount, memSeed, maxLetterUpper]);
 
   const [flipped, setFlipped] = useState<string[]>([]);
   const [matched, setMatched] = useState<string[]>([]);
@@ -125,7 +132,7 @@ export const InteractiveGamesHub: React.FC<InteractiveGamesHubProps> = ({
         const nextMatched = [...matched, card.pairKey];
         setMatched(nextMatched);
         setFlipped([]);
-        if (nextMatched.length === pairCount) {
+        if (nextMatched.length === effectivePairCount) {
           window.setTimeout(() => {
             playFanfare(soundEnabled);
             onGameCompleted();
@@ -147,12 +154,12 @@ export const InteractiveGamesHub: React.FC<InteractiveGamesHubProps> = ({
   const [soundFeedback, setSoundFeedback] = useState<'idle' | 'right' | 'wrong'>('idle');
 
   const soundRound = useMemo<{ target: LetterData; options: LetterData[] }>(() => {
-    const shuffled = shuffle(ALPHABET);
+    const shuffled = shuffle(letterPool);
     const target = shuffled[0];
-    const options = shuffle([target, shuffled[1], shuffled[2], shuffled[3]]);
+    const options = shuffle(shuffled.slice(0, Math.min(4, shuffled.length)));
     return { target, options };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [roundIdx]);
+  }, [roundIdx, maxLetterUpper]);
 
   const handleSoundPick = (l: LetterData) => {
     if (soundFeedback === 'right') return;
@@ -178,11 +185,11 @@ export const InteractiveGamesHub: React.FC<InteractiveGamesHubProps> = ({
   /* ---------- GAME 3: VOWEL VS CONSONANT BASKETS ---------- */
   const [sortSeed, setSortSeed] = useState(0);
   const sortPool = useMemo<LetterData[]>(() => {
-    const vowels = shuffle(ALPHABET.filter((l) => l.isVowel)).slice(0, 3);
-    const cons = shuffle(ALPHABET.filter((l) => !l.isVowel)).slice(0, 5);
+    const vowels = shuffle(letterPool.filter((l) => l.isVowel)).slice(0, 3);
+    const cons = shuffle(letterPool.filter((l) => !l.isVowel)).slice(0, 5);
     return shuffle([...vowels, ...cons]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sortSeed]);
+  }, [sortSeed, maxLetterUpper]);
 
   const [sortIdx, setSortIdx] = useState(0);
   const [sortScore, setSortScore] = useState(0);
@@ -221,14 +228,79 @@ export const InteractiveGamesHub: React.FC<InteractiveGamesHubProps> = ({
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 px-3 py-5 sm:px-6" dir="rtl">
       <div className="space-y-3">
-        <div>
-          <h2 className="flex items-center gap-2 text-2xl font-extrabold text-slate-900">
-            <Gamepad2 className="h-7 w-7 text-violet-600" />
-            <span>ألعاب الحروف التفاعلية (11 لعبة)</span>
-          </h2>
-          <p className="text-xs font-semibold text-slate-500">
-            جميع الألعاب مركّزة على إتقان الحروف الكبيرة والصغيرة وأصواتها (Phonics) والتلوين والرسم بمرح!
-          </p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="flex items-center gap-2 text-2xl font-extrabold text-slate-900">
+              <Gamepad2 className="h-7 w-7 text-violet-600" />
+              <span>ألعاب الحروف التفاعلية (11 لعبة)</span>
+            </h2>
+            <p className="text-xs font-semibold text-slate-500">
+              جميع الألعاب مركّزة على إتقان الحروف الكبيرة والصغيرة وأصواتها (Phonics) والتلوين والرسم بمرح!
+            </p>
+          </div>
+        </div>
+
+        {/* Learned Letter Range Filter */}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-indigo-100 bg-indigo-50/60 px-3.5 py-2.5">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs font-extrabold text-indigo-950">
+            <span>نطاق الحروف المدروسة:</span>
+            {[
+              { upper: 'E', label: 'A–E' },
+              { upper: 'J', label: 'A–J' },
+              { upper: 'O', label: 'A–O' },
+              { upper: 'T', label: 'A–T' },
+              { upper: 'Z', label: 'الكل (A–Z)' },
+            ].map((preset) => (
+              <button
+                key={preset.upper}
+                type="button"
+                onClick={() => {
+                  playPop(soundEnabled);
+                  setMaxLetterUpper(preset.upper);
+                  setFlipped([]);
+                  setMatched([]);
+                  setMoves(0);
+                  setSortIdx(0);
+                  setSortScore(0);
+                  setSortMsg(null);
+                  setSoundFeedback('idle');
+                }}
+                dir="ltr"
+                className={`rounded-xl px-2.5 py-1 text-[11px] font-extrabold transition-colors cursor-pointer ${
+                  maxLetterUpper === preset.upper
+                    ? 'bg-indigo-600 text-white shadow-xs'
+                    : 'bg-white text-indigo-800 border border-indigo-200 hover:bg-indigo-100'
+                }`}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+          <label className="flex items-center gap-2 text-xs font-extrabold text-indigo-900">
+            <span>حتى حرف:</span>
+            <select
+              dir="ltr"
+              value={maxLetterUpper}
+              onChange={(e) => {
+                playPop(soundEnabled);
+                setMaxLetterUpper(e.target.value);
+                setFlipped([]);
+                setMatched([]);
+                setMoves(0);
+                setSortIdx(0);
+                setSortScore(0);
+                setSortMsg(null);
+                setSoundFeedback('idle');
+              }}
+              className="rounded-xl border-2 border-indigo-200 bg-white px-2.5 py-1 font-en-display text-sm font-bold text-indigo-900 focus:border-indigo-500 focus:outline-none cursor-pointer"
+            >
+              {ALPHABET.map((l) => (
+                <option key={l.upper} value={l.upper}>
+                  {l.upper} ({l.upper === 'A' ? 'A فقط' : `A–${l.upper}`})
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
 
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
@@ -286,20 +358,22 @@ export const InteractiveGamesHub: React.FC<InteractiveGamesHubProps> = ({
                 { n: 4, lbl: 'سهل (4 أزواج)' },
                 { n: 6, lbl: 'متوسط (6 أزواج)' },
                 { n: 8, lbl: 'بطل (8 أزواج)' },
-              ].map((lvl) => (
-                <button
-                  key={lvl.n}
-                  type="button"
-                  onClick={() => resetMemory(lvl.n)}
-                  className={`rounded-xl px-3 py-1.5 cursor-pointer ${
-                    pairCount === lvl.n
-                      ? 'bg-sky-600 text-white'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                  }`}
-                >
-                  {lvl.lbl}
-                </button>
-              ))}
+              ]
+                .filter((lvl) => lvl.n <= Math.max(4, letterPool.length))
+                .map((lvl) => (
+                  <button
+                    key={lvl.n}
+                    type="button"
+                    onClick={() => resetMemory(lvl.n)}
+                    className={`rounded-xl px-3 py-1.5 cursor-pointer ${
+                      pairCount === lvl.n
+                        ? 'bg-sky-600 text-white'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    }`}
+                  >
+                    {lvl.lbl}
+                  </button>
+                ))}
             </div>
             <div className="flex items-center gap-3 text-xs font-extrabold text-slate-700">
               <span>المحاولات: {moves}</span>
@@ -314,7 +388,7 @@ export const InteractiveGamesHub: React.FC<InteractiveGamesHubProps> = ({
             </div>
           </div>
 
-          {matched.length === pairCount && (
+          {matched.length === effectivePairCount && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-emerald-300 bg-emerald-50 px-5 py-3 text-sm font-extrabold text-emerald-900">
               <span className="flex items-center gap-2">
                 <Sparkles className="h-5 w-5 text-amber-500" />
@@ -540,6 +614,7 @@ export const InteractiveGamesHub: React.FC<InteractiveGamesHubProps> = ({
         <AlphabetTrainGame
           soundEnabled={soundEnabled}
           calmMode={calmMode}
+          letterPool={letterPool}
           onGameCompleted={onGameCompleted}
         />
       )}
@@ -549,6 +624,7 @@ export const InteractiveGamesHub: React.FC<InteractiveGamesHubProps> = ({
         <FirstLetterGame
           soundEnabled={soundEnabled}
           calmMode={calmMode}
+          letterPool={letterPool}
           onGameCompleted={onGameCompleted}
         />
       )}
@@ -558,6 +634,7 @@ export const InteractiveGamesHub: React.FC<InteractiveGamesHubProps> = ({
         <ConfusableLettersGame
           soundEnabled={soundEnabled}
           calmMode={calmMode}
+          letterPool={letterPool}
           onGameCompleted={onGameCompleted}
         />
       )}
@@ -567,6 +644,7 @@ export const InteractiveGamesHub: React.FC<InteractiveGamesHubProps> = ({
         <BalloonPopGame
           soundEnabled={soundEnabled}
           calmMode={calmMode}
+          letterPool={letterPool}
           onGameCompleted={onGameCompleted}
         />
       )}
@@ -585,6 +663,7 @@ export const InteractiveGamesHub: React.FC<InteractiveGamesHubProps> = ({
         <LetterConnectGame
           soundEnabled={soundEnabled}
           calmMode={calmMode}
+          letterPool={letterPool}
           onGameCompleted={onGameCompleted}
         />
       )}

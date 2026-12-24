@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Award, CheckCircle2, Palette, Star } from 'lucide-react';
+import { Award, CheckCircle2, Palette, RotateCcw, Star } from 'lucide-react';
 import { ALPHABET, ALPHABET_GROUPS, LETTER_MAP } from '../../data/alphabet';
 import { LetterIllustration } from '../LetterIllustration';
 import type { BookSettings } from './CoverPage';
+import { InteractiveMatchingColumns } from './InteractiveMatchingColumns';
 
 /* ==================== BETWEEN-GROUP REVIEW TEST PAGE (Groups 1–5) ==================== */
 export const GroupReviewTestPage: React.FC<{
@@ -16,6 +17,10 @@ export const GroupReviewTestPage: React.FC<{
   const letters = grp.letters.map((u) => LETTER_MAP[u]);
   const shuffledLower = [...letters.slice(2), ...letters.slice(0, 2)].map((l) => l.lower);
   const blanks = groupId === 5 ? [1, 3, 4] : [1, 3];
+  const [seqInputs, setSeqInputs] = useState<Record<string, string>>({});
+  const [picInputs, setPicInputs] = useState<Record<string, string>>({});
+  const [starsFilled, setStarsFilled] = useState(0);
+  const [matchReset, setMatchReset] = useState(0);
 
   return (
     <div className="a4-sheet flex flex-col bg-[#F8FAFC] px-7 py-6 print-page-break">
@@ -36,9 +41,26 @@ export const GroupReviewTestPage: React.FC<{
               اختبار ممتع للتأكد من إتقان جميع حروف المجموعة قبل الانتقال للمجموعة التالية.
             </p>
           </div>
-          <div className="rounded-xl border-2 border-slate-200 bg-slate-50 px-4 py-1.5 text-center">
-            <p className="text-[10px] font-bold text-slate-500">الدرجة · Score</p>
-            <p dir="ltr" className="font-en-display text-xl font-bold text-slate-900">___ / 10</p>
+          <div className="flex flex-col items-end gap-1.5">
+            <div className="rounded-xl border-2 border-slate-200 bg-slate-50 px-4 py-1.5 text-center">
+              <p className="text-[10px] font-bold text-slate-500">الدرجة · Score</p>
+              <p dir="ltr" className="font-en-display text-xl font-bold text-slate-900">___ / 10</p>
+            </div>
+            {!isPrint && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSeqInputs({});
+                  setPicInputs({});
+                  setStarsFilled(0);
+                  setMatchReset((r) => r + 1);
+                }}
+                className="no-print flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+              >
+                <RotateCcw className="h-3 w-3" />
+                <span>إعادة الاختبار</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -53,18 +75,39 @@ export const GroupReviewTestPage: React.FC<{
           >
             {letters.map((l, idx) => {
               const isBlank = blanks.includes(idx);
+              const val = seqInputs[l.upper] || '';
+              const isOk = val.toUpperCase() === l.upper;
               return (
                 <div
                   key={l.upper}
                   className="flex h-16 items-center justify-center rounded-2xl border-2 bg-white shadow-sm"
                   style={{ borderColor: isBlank ? '#94A3B8' : l.borderHex, borderStyle: isBlank ? 'dashed' : 'solid' }}
                 >
-                  <span
-                    className="font-en-display text-3xl font-bold"
-                    style={{ color: isBlank ? '#047857' : l.color }}
-                  >
-                    {isBlank ? (isPrint && settings.showAnswersInPrint ? l.upper : '') : l.upper}
-                  </span>
+                  {isBlank && !isPrint ? (
+                    <input
+                      type="text"
+                      maxLength={1}
+                      value={val}
+                      onChange={(e) =>
+                        setSeqInputs((p) => ({ ...p, [l.upper]: e.target.value.slice(-1).toUpperCase() }))
+                      }
+                      placeholder="?"
+                      className={`font-en-display h-full w-full rounded-2xl text-center text-3xl font-bold uppercase outline-none focus:ring-2 focus:ring-sky-400 ${
+                        isOk
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : val
+                            ? 'bg-rose-50 text-rose-700'
+                            : 'text-slate-900 placeholder:text-slate-300'
+                      }`}
+                    />
+                  ) : (
+                    <span
+                      className="font-en-display text-3xl font-bold"
+                      style={{ color: isBlank ? '#047857' : l.color }}
+                    >
+                      {isBlank ? (isPrint && settings.showAnswersInPrint ? l.upper : '') : l.upper}
+                    </span>
+                  )}
                 </div>
               );
             })}
@@ -73,31 +116,43 @@ export const GroupReviewTestPage: React.FC<{
 
         {/* Part 2: Match Uppercase to Lowercase */}
         <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-4" dir="rtl">
-          <p className="text-sm font-extrabold text-slate-900">
+          <p className="mb-2 text-sm font-extrabold text-slate-900">
             2. صِل بخط بين كل حرف كبير وحرفه الصغير (4 درجات):
           </p>
-          <div dir="ltr" className="mx-auto mt-3 flex max-w-md flex-col gap-2.5">
-            {letters.map((l, idx) => (
-              <div key={l.upper} className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <span
-                    className="font-en-display flex h-10 w-14 items-center justify-center rounded-xl border-2 text-2xl font-bold"
-                    style={{ backgroundColor: l.softBg, borderColor: l.borderHex, color: l.color }}
-                  >
-                    {l.upper}
-                  </span>
-                  <span className="h-3 w-3 rounded-full border-2 border-slate-500 bg-white" />
-                </div>
-                <div className="mx-4 flex-1 border-b border-dashed border-slate-200" />
-                <div className="flex items-center gap-3">
-                  <span className="h-3 w-3 rounded-full border-2 border-slate-500 bg-white" />
+          <InteractiveMatchingColumns
+            isPrint={isPrint}
+            showAnswersInPrint={settings.showAnswersInPrint}
+            resetSignal={matchReset}
+            maxWidthClass="max-w-md"
+            leftItems={letters.map((l) => ({
+              id: l.upper,
+              speakText: l.upper,
+              speakWord: l.word,
+              color: l.color,
+              node: (
+                <span
+                  className="font-en-display flex h-10 w-14 items-center justify-center rounded-xl border-2 text-2xl font-bold"
+                  style={{ backgroundColor: l.softBg, borderColor: l.borderHex, color: l.color }}
+                >
+                  {l.upper}
+                </span>
+              ),
+            }))}
+            rightItems={shuffledLower.map((lowerCh) => {
+              const l = LETTER_MAP[lowerCh.toUpperCase()];
+              return {
+                id: l.upper,
+                speakText: l.upper,
+                speakWord: l.word,
+                color: l.color,
+                node: (
                   <span className="font-en-display flex h-10 w-14 items-center justify-center rounded-xl border-2 border-slate-300 bg-slate-50 text-2xl font-bold text-slate-800">
-                    {shuffledLower[idx]}
+                    {lowerCh}
                   </span>
-                </div>
-              </div>
-            ))}
-          </div>
+                ),
+              };
+            })}
+          />
         </div>
 
         {/* Part 3: Match Letter to Picture / Write Beginning Letter */}
@@ -109,19 +164,42 @@ export const GroupReviewTestPage: React.FC<{
             dir="ltr"
             className={`mt-3 grid gap-2.5 ${letters.length === 6 ? 'grid-cols-6' : 'grid-cols-5'}`}
           >
-            {letters.map((l) => (
-              <div
-                key={l.upper}
-                className="flex flex-col items-center gap-2 rounded-2xl border bg-white p-2.5"
-                style={{ borderColor: l.borderHex }}
-              >
-                <LetterIllustration letter={l.upper} size={50} animated={!isPrint} />
-                <span className="flex h-10 w-10 items-center justify-center rounded-lg border-2 border-dashed border-slate-400 font-en-display text-2xl font-bold text-emerald-700">
-                  {isPrint && settings.showAnswersInPrint ? l.upper : ''}
-                </span>
-                <p className="font-en-kid text-[10px] font-bold text-slate-500">__{l.word.slice(1)}</p>
-              </div>
-            ))}
+            {letters.map((l) => {
+              const pVal = picInputs[l.upper] || '';
+              const pOk = pVal.toUpperCase() === l.upper;
+              return (
+                <div
+                  key={l.upper}
+                  className="flex flex-col items-center gap-2 rounded-2xl border bg-white p-2.5"
+                  style={{ borderColor: l.borderHex }}
+                >
+                  <LetterIllustration letter={l.upper} size={50} animated={!isPrint} />
+                  {isPrint ? (
+                    <span className="flex h-10 w-10 items-center justify-center rounded-lg border-2 border-dashed border-slate-400 font-en-display text-2xl font-bold text-emerald-700">
+                      {settings.showAnswersInPrint ? l.upper : ''}
+                    </span>
+                  ) : (
+                    <input
+                      type="text"
+                      maxLength={1}
+                      value={pVal}
+                      onChange={(e) =>
+                        setPicInputs((p) => ({ ...p, [l.upper]: e.target.value.slice(-1).toUpperCase() }))
+                      }
+                      placeholder="?"
+                      className={`font-en-display h-10 w-10 rounded-lg border-2 border-dashed text-center text-2xl font-bold uppercase outline-none focus:ring-2 focus:ring-sky-400 ${
+                        pOk
+                          ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
+                          : pVal
+                            ? 'border-rose-400 bg-rose-50 text-rose-700'
+                            : 'border-slate-400 text-slate-900 placeholder:text-slate-300'
+                      }`}
+                    />
+                  )}
+                  <p className="font-en-kid text-[10px] font-bold text-slate-500">__{l.word.slice(1)}</p>
+                </div>
+              );
+            })}
           </div>
 
           <div className="mt-4 flex items-center justify-between border-t border-slate-200 pt-3">
@@ -130,7 +208,16 @@ export const GroupReviewTestPage: React.FC<{
             </span>
             <div className="flex gap-1.5 text-amber-400">
               {[1, 2, 3, 4, 5].map((n) => (
-                <Star key={n} className="h-6 w-6" />
+                <button
+                  key={n}
+                  type="button"
+                  disabled={isPrint}
+                  onClick={() => setStarsFilled(n)}
+                  className={isPrint ? '' : 'cursor-pointer hover:scale-110 transition-transform'}
+                  aria-label={`${n} نجوم`}
+                >
+                  <Star className={`h-6 w-6 ${!isPrint && n <= starsFilled ? 'fill-amber-400 text-amber-500' : ''}`} />
+                </button>
               ))}
             </div>
           </div>
@@ -150,39 +237,54 @@ export const FinalMatchingAZPage: React.FC<{
   pageNumber: number;
   totalPages: number;
   settings: BookSettings;
-}> = ({ pageNumber, totalPages }) => {
+  isPrint?: boolean;
+}> = ({ pageNumber, totalPages, settings, isPrint = false }) => {
   const half1 = ALPHABET.slice(0, 13);
   const half2 = ALPHABET.slice(13, 26);
   const shuf1 = [...half1.slice(4), ...half1.slice(0, 4)].map((l) => l.lower);
   const shuf2 = [...half2.slice(5), ...half2.slice(0, 5)].map((l) => l.lower);
+  const [matchReset, setMatchReset] = useState(0);
 
   const renderCol = (items: typeof half1, lowers: string[], label: string) => (
-    <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-3.5">
+    <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-3">
       <p className="mb-2 text-center text-xs font-extrabold text-sky-800" dir="ltr">
         {label}
       </p>
-      <div dir="ltr" className="space-y-1.5">
-        {items.map((l, idx) => (
-          <div key={l.upper} className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span
-                className="font-en-display flex h-9 w-12 items-center justify-center rounded-lg border text-xl font-bold bg-white"
-                style={{ borderColor: l.borderHex, color: l.color }}
-              >
-                {l.upper}
-              </span>
-              <span className="h-3 w-3 rounded-full border-2 border-slate-500 bg-white" />
-            </div>
-            <div className="mx-3 flex-1 border-b border-dashed border-slate-200" />
-            <div className="flex items-center gap-2">
-              <span className="h-3 w-3 rounded-full border-2 border-slate-500 bg-white" />
+      <InteractiveMatchingColumns
+        compact
+        isPrint={isPrint}
+        showAnswersInPrint={settings.showAnswersInPrint}
+        resetSignal={matchReset}
+        maxWidthClass="max-w-full"
+        leftItems={items.map((l) => ({
+          id: l.upper,
+          speakText: l.upper,
+          speakWord: l.word,
+          color: l.color,
+          node: (
+            <span
+              className="font-en-display flex h-9 w-12 items-center justify-center rounded-lg border text-xl font-bold bg-white"
+              style={{ borderColor: l.borderHex, color: l.color }}
+            >
+              {l.upper}
+            </span>
+          ),
+        }))}
+        rightItems={lowers.map((lowerCh) => {
+          const l = LETTER_MAP[lowerCh.toUpperCase()];
+          return {
+            id: l.upper,
+            speakText: l.upper,
+            speakWord: l.word,
+            color: l.color,
+            node: (
               <span className="font-en-display flex h-9 w-12 items-center justify-center rounded-lg border border-slate-300 bg-white text-xl font-bold text-slate-800">
-                {lowers[idx]}
+                {lowerCh}
               </span>
-            </div>
-          </div>
-        ))}
-      </div>
+            ),
+          };
+        })}
+      />
     </div>
   );
 
@@ -199,9 +301,21 @@ export const FinalMatchingAZPage: React.FC<{
               صِل بخط بين كل حرف كبير وحرفه الصغير في العمود المقابل!
             </p>
           </div>
-          <span dir="ltr" className="font-en-display text-xl font-bold text-sky-700">
-            Match A–Z
-          </span>
+          <div className="flex flex-col items-end gap-1.5">
+            <span dir="ltr" className="font-en-display text-xl font-bold text-sky-700">
+              Match A–Z
+            </span>
+            {!isPrint && (
+              <button
+                type="button"
+                onClick={() => setMatchReset((r) => r + 1)}
+                className="no-print flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+              >
+                <RotateCcw className="h-3 w-3" />
+                <span>إعادة التوصيل</span>
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="mt-4 grid flex-1 grid-cols-2 gap-4">
@@ -342,6 +456,8 @@ export const FinalNeighborsPicturesPage: React.FC<{
     ['X', 'Y', 'Z'],
   ];
   const picLetters = ['B', 'D', 'E', 'H', 'K', 'M', 'O', 'R', 'U', 'Z'];
+  const [nInputs, setNInputs] = useState<Record<string, string>>({});
+  const [pInputs, setPInputs] = useState<Record<string, string>>({});
 
   return (
     <div className="a4-sheet flex flex-col bg-[#FFF7ED] px-7 py-6 print-page-break">
@@ -356,9 +472,24 @@ export const FinalNeighborsPicturesPage: React.FC<{
               أكمل الحرف السابق واللاحق، ثم اكتب الحرف الأول لكل صورة من الأبجدية.
             </p>
           </div>
-          <span dir="ltr" className="font-en-display text-xl font-bold text-orange-600">
-            Final Fun
-          </span>
+          <div className="flex flex-col items-end gap-1.5">
+            <span dir="ltr" className="font-en-display text-xl font-bold text-orange-600">
+              Final Fun
+            </span>
+            {!isPrint && (
+              <button
+                type="button"
+                onClick={() => {
+                  setNInputs({});
+                  setPInputs({});
+                }}
+                className="no-print flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+              >
+                <RotateCcw className="h-3 w-3" />
+                <span>إعادة</span>
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Part 1: Before & After across the entire Alphabet */}
@@ -367,22 +498,66 @@ export const FinalNeighborsPicturesPage: React.FC<{
             1. اكتب الحرف الذي يأتي قبل وبعد كل حرف:
           </p>
           <div dir="ltr" className="mt-3 grid grid-cols-3 gap-3">
-            {neighborTriples.map(([prev, mid, next]) => (
-              <div
-                key={mid}
-                className="flex items-center justify-center gap-2 rounded-2xl border border-orange-200 bg-white p-2.5"
-              >
-                <span className="font-en-display flex h-10 w-10 items-center justify-center rounded-lg border-2 border-dashed border-slate-400 text-xl font-bold text-emerald-700">
-                  {isPrint && settings.showAnswersInPrint ? prev : ''}
-                </span>
-                <span className="font-en-display flex h-11 w-11 items-center justify-center rounded-xl bg-orange-500 text-2xl font-bold text-white">
-                  {mid}
-                </span>
-                <span className="font-en-display flex h-10 w-10 items-center justify-center rounded-lg border-2 border-dashed border-slate-400 text-xl font-bold text-emerald-700">
-                  {isPrint && settings.showAnswersInPrint ? next : ''}
-                </span>
-              </div>
-            ))}
+            {neighborTriples.map(([prev, mid, next]) => {
+              const pVal = nInputs[`${mid}-p`] || '';
+              const nVal = nInputs[`${mid}-n`] || '';
+              const pOk = pVal.toUpperCase() === prev;
+              const nOk = nVal.toUpperCase() === next;
+              return (
+                <div
+                  key={mid}
+                  className="flex items-center justify-center gap-2 rounded-2xl border border-orange-200 bg-white p-2.5"
+                >
+                  {isPrint ? (
+                    <span className="font-en-display flex h-10 w-10 items-center justify-center rounded-lg border-2 border-dashed border-slate-400 text-xl font-bold text-emerald-700">
+                      {settings.showAnswersInPrint ? prev : ''}
+                    </span>
+                  ) : (
+                    <input
+                      type="text"
+                      maxLength={1}
+                      value={pVal}
+                      onChange={(e) =>
+                        setNInputs((s) => ({ ...s, [`${mid}-p`]: e.target.value.slice(-1).toUpperCase() }))
+                      }
+                      placeholder="?"
+                      className={`font-en-display h-10 w-10 rounded-lg border-2 border-dashed text-center text-xl font-bold uppercase outline-none focus:ring-2 focus:ring-orange-400 ${
+                        pOk
+                          ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
+                          : pVal
+                            ? 'border-rose-400 bg-rose-50 text-rose-700'
+                            : 'border-slate-400 text-slate-900 placeholder:text-slate-300'
+                      }`}
+                    />
+                  )}
+                  <span className="font-en-display flex h-11 w-11 items-center justify-center rounded-xl bg-orange-500 text-2xl font-bold text-white">
+                    {mid}
+                  </span>
+                  {isPrint ? (
+                    <span className="font-en-display flex h-10 w-10 items-center justify-center rounded-lg border-2 border-dashed border-slate-400 text-xl font-bold text-emerald-700">
+                      {settings.showAnswersInPrint ? next : ''}
+                    </span>
+                  ) : (
+                    <input
+                      type="text"
+                      maxLength={1}
+                      value={nVal}
+                      onChange={(e) =>
+                        setNInputs((s) => ({ ...s, [`${mid}-n`]: e.target.value.slice(-1).toUpperCase() }))
+                      }
+                      placeholder="?"
+                      className={`font-en-display h-10 w-10 rounded-lg border-2 border-dashed text-center text-xl font-bold uppercase outline-none focus:ring-2 focus:ring-orange-400 ${
+                        nOk
+                          ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
+                          : nVal
+                            ? 'border-rose-400 bg-rose-50 text-rose-700'
+                            : 'border-slate-400 text-slate-900 placeholder:text-slate-300'
+                      }`}
+                    />
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
 
@@ -394,6 +569,8 @@ export const FinalNeighborsPicturesPage: React.FC<{
           <div dir="ltr" className="mt-3 grid grid-cols-5 gap-3">
             {picLetters.map((ch) => {
               const info = LETTER_MAP[ch];
+              const val = pInputs[ch] || '';
+              const ok = val.toUpperCase() === ch;
               return (
                 <div
                   key={ch}
@@ -401,9 +578,28 @@ export const FinalNeighborsPicturesPage: React.FC<{
                   style={{ backgroundColor: info.softBg, borderColor: info.borderHex }}
                 >
                   <LetterIllustration letter={ch} size={52} animated={!isPrint} />
-                  <span className="font-en-display flex h-9 w-11 items-center justify-center rounded-lg border-2 border-dashed border-slate-400 bg-white text-xl font-bold text-emerald-700">
-                    {isPrint && settings.showAnswersInPrint ? ch : ''}
-                  </span>
+                  {isPrint ? (
+                    <span className="font-en-display flex h-9 w-11 items-center justify-center rounded-lg border-2 border-dashed border-slate-400 bg-white text-xl font-bold text-emerald-700">
+                      {settings.showAnswersInPrint ? ch : ''}
+                    </span>
+                  ) : (
+                    <input
+                      type="text"
+                      maxLength={1}
+                      value={val}
+                      onChange={(e) =>
+                        setPInputs((s) => ({ ...s, [ch]: e.target.value.slice(-1).toUpperCase() }))
+                      }
+                      placeholder="?"
+                      className={`font-en-display h-9 w-11 rounded-lg border-2 border-dashed text-center text-xl font-bold uppercase outline-none focus:ring-2 focus:ring-orange-400 ${
+                        ok
+                          ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
+                          : val
+                            ? 'border-rose-400 bg-rose-50 text-rose-700'
+                            : 'border-slate-400 bg-white text-slate-900 placeholder:text-slate-300'
+                      }`}
+                    />
+                  )}
                   <p className="font-en-kid text-[10px] font-bold text-slate-600">
                     __{info.word.slice(1)}
                   </p>
